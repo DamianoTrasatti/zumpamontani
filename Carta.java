@@ -52,7 +52,7 @@ public class Carta {
         return seme;
     }
 
-    public String getPercorso_immagine() {
+    public String getPercorsoImmagineCarta() {
         return percorso_immagine;
     }
 
@@ -62,7 +62,7 @@ public class Carta {
         this.numero = numero;
     }
 
-    public void setPercorso_immagine(String percorso_immagine) {
+    public void setPercorsoImmagineCarta(String percorso_immagine) {
         this.percorso_immagine = percorso_immagine;
     }
 

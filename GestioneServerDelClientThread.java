@@ -33,7 +33,7 @@ public class GestioneServerDelClientThread extends Thread {
             while (stanza == null) {
                 stringaRicevuta = inDalClient.readLine();
                 if (stringaRicevuta == null) { // il client si e' disconnesso
-                    miosocket.close();
+                    // miosocket.close(); non serve ci pensa il finally
                     return;
                 }
                 System.out.println("Ricevuto: " + stringaRicevuta);
@@ -51,14 +51,17 @@ public class GestioneServerDelClientThread extends Thread {
                         risposta = "ERRORE-Comando sconosciuto";
                         break;
                 }
-                // in caso di successo lo scrivo da dentro crea/entra stanza perche ce il mutex
-                // esmepio di problema: dovrebbe arrivare ok ma un giocatore scrive agli altri
-                // la lista aggiornata. problemi se legge la lista e non ok si blocca e non si
-                // crea la schermata
+                // in caso di successo non scrivo niente perche ci penso a farlo insieme a
+                // quando creo la sala di attesa
+                // in caso di successo stanza e giocatore non sono piu null
                 if (risposta.split("-")[0].equals("ERRORE")) {
                     outVersoClient.writeBytes(risposta + "\n");
                 }
             }
+
+            // ###### LISTA A TUTTI I GIOCATORI ######
+
+            // !!! SE ARRIVO QUI STANZA E GIOCATORE NON SONO PIU NULL !!!
 
             // ogni volta che il server riceve un messaggio dal client lo manda a tutti gli
             // altri giocatori della stanza
@@ -68,8 +71,8 @@ public class GestioneServerDelClientThread extends Thread {
             // finisce
             // e poi scrive al client i messaggi che arrivano dagli altri giocatori della
             // stanza
-            // messaggio per la sala di attesa: SALA DI
-            // ATTESA-nomegiocatore1-...-numerototalegiocatori
+            // messaggio per la sala di attesa: SALA
+            // DIATTESA-nomegiocatore1;...-numerototalegiocatori
             String nomiGiocatori = "";
             // mutex per evitare che la lista dei giocatori cambi mentre la sto scrivendo
             Server.mutexStanze.lock();
@@ -78,32 +81,78 @@ public class GestioneServerDelClientThread extends Thread {
                     nomiGiocatori += g.getNome() + ";"; // .split scarta le stringhe vuote finale che culo
 
                 broadcastMessage("SALA DI ATTESA-" + nomiGiocatori + "-" + stanza.getNumGiocatoriStanza());
+                if (stanza.getIsPlaying())
+                    broadcastMessage(
+                            "PARTITA AVVIATA-" + nomiGiocatori + "-" + stanza.getPin() + "-" + stanza.getViteIniziali()); // formato: PARTITA
+                // AVVIATA-nome1,2,3-pin-vite-numgiocatoripresenti
                 // se il thread legge il messaggio di avvio partita allora mandiamo in broadcast
                 // PARTITA AVVIATA a tutti i giocatori
             } finally {
                 Server.mutexStanze.unlock();
             }
 
-            do {
-                // il client ora è nella stanza di attesa: gli mandiamo i giocatori presenti
-                // (nome del giocatore) e li scriviamo lato client
-                // outversoilserver("SALA DI ATTESA-nomegiocatore1-...-numerototalegiocatori")
-                // dobbiamo anche stare a sentire i messaggi che arrivano dal client (un client
-                // che esce o il creatore della partita che la avvia)
-            } while (stanza.getIsPlaying() == false); // finche non inizia la partita
+            while ((stringaRicevuta = inDalClient.readLine()) != null) {
+                System.out.println(giocatore.getNome() + " (stanza " + stanza.getPin() + "): " + stringaRicevuta);
 
-            // partita vera e propria iniziata, finche non finisce:
-            while (stanza.getIsPlaying() == true) {
+                String[] parti = stringaRicevuta.split("-");
+                switch (parti[0]) {
+                    case "AVVIA":
+                        Server.mutexStanze.lock();
+                        try {
+                            // problema. il client non sa i nomi dei giocatori perche quelli vengono mandati
+                            // dai thread, devo ricalcolarli
+                            String nomi = "";
+                            for (Giocatore g : stanza.getGiocatoriStanza())
+                                nomi += g.getNome() + ";";
 
+                            if (stanza.getNumGiocatoriStanza() >= 2) {
+                                if (!stanza.getIsPlaying()) {
+                                    if (stanza.getGiocatoriStanza().get(0) == giocatore) { // controlloc che la avvi
+                                                                                           // solo
+                                                                                           // chi
+                                                                                           // l'ha creata o chi sia ad
+                                                                                           // indice 0
+                                        broadcastMessage("PARTITA AVVIATA-" + nomi + "-" + stanza.getPin() + "-"
+                                                + stanza.getViteIniziali()); // formato: PARTITA
+                                                                                                                    // AVVIATA-nome1,2,3-pin-vite-numgiocatoripresenti
+                                        stanza.setIsPLaying(true);
+                                    } else {
+                                        giocatore.invia("ERRORE-Solo il creatore della stanza la puo' avviare");
+                                    }
+                                } else {
+                                    giocatore.invia("ERRORE-La partita e' gia iniziata");
+                                }
+                            } else {
+                                giocatore.invia("ERRORE-Servono almeno due giocatori");
+                            }
+                        } finally {
+                            Server.mutexStanze.unlock();
+                        }
+
+                        // punto 5: controlli e broadcast di PARTITA AVVIATA
+                        break;
+
+                    // qui piu' avanti i comandi della partita (TIENI, SCAMBIA, ...)
+
+                    default:
+                        // invia() e non writeBytes: al mio client possono scrivere anche gli altri
+                        // thread
+                        giocatore.invia("ERRORE-Comando sconosciuto");
+                        break;
+                }
             }
 
+            // se arrivo qui il client si e' disconesso
+
         } catch (Exception e) {
-            System.out.println(e.getMessage());
-            System.out.println("Errore durante l'istanza del server");
+            System.out.println("Errore durante la connessione con il client: " + e.getMessage());
+        }
+        // eseguito sempre. per exprection, return, semplicemnte lettura di null
+        finally {
             try {
                 miosocket.close();
             } catch (Exception e2) {
-                System.out.println(e.getMessage());
+                System.out.println(e2.getMessage());
             }
         }
 
@@ -166,7 +215,7 @@ public class GestioneServerDelClientThread extends Thread {
             stanza = nuova;
             giocatore = creatore;
             System.out.println(nome + " ha creato la stanza " + pin);
-            giocatore.invia("OK-Stanza creata"); // mandato mentre ho ancora mutexStanze
+            // giocatore.invia("OK-Stanza creata"); // mandato mentre ho ancora mutexStanze
             return "OK-Stanza creata";
         } finally {
             Server.mutexStanze.unlock(); // eseguito sempre, anche dopo i return
@@ -216,7 +265,7 @@ public class GestioneServerDelClientThread extends Thread {
             // di giocatori allora inizio la partita
             if (stanza.getNumGiocatoriStanza() == stanza.getMaxNumGiocatori())
                 stanza.setIsPLaying(true);
-            giocatore.invia("OK-Sei entrato nella stanza");
+            // giocatore.invia("OK-Sei entrato nella stanza");
             return "OK-Sei entrato nella stanza";
         } finally {
             Server.mutexStanze.unlock(); // eseguito sempre, anche dopo i return

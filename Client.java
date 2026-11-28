@@ -10,7 +10,9 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.text.JTextComponent;
 
 public class Client {
 	// ###### ATTRIUTI SOCKET #######
@@ -27,6 +29,7 @@ public class Client {
 	int viteSelezionate = 0;
 
 	// ###### ATTRIBUTI PANNELLO + JFRAME (prima parte [scelta entra o crea stanza])
+	// ATTRIBUTI PANNELLO INIZIALE entra/crea
 	JFrame finestra;
 	JPanel leftPanel;
 	JPanel rightPanel;
@@ -35,8 +38,14 @@ public class Client {
 	JTextField insertNomeEntra, insertPinEntra;
 	JButton btnVite1, btnVite2, btnVite3, btnVite4, btnVite5;
 
+	// ATTRIBUTI PANNELLO sala di attesa
+	JTextArea areaGiocatori;
+
+	// ATTRIBUTI PANNELLO tavolo da gioco
+
 	// ###### ATTRIBTI GIOCATORE #####
 	boolean creatore = false;
+	String nomeInviato;
 
 	// ###### ATTRIBUTI STANZA DI ATTESA ######
 	// attributo (non variabile locale) cosi' si potra' attivare anche dopo,
@@ -235,6 +244,8 @@ public class Client {
 					JOptionPane.showMessageDialog(finestra, "I giocatori devono essere da 2 a 30");
 					return;
 				}
+
+				nomeInviato = nome;
 				// stesso ordine che si aspetta il server:
 				// CREA-Nome-Pin-MaxGiocatori-Vite-SecondiAzione-SecondiKick
 				inviaAlServer("CREA-" + nome + "-" + pin + "-" + maxGiocatori + "-" + viteSelezionate + "-"
@@ -296,6 +307,8 @@ public class Client {
 					JOptionPane.showMessageDialog(finestra, "Il PIN deve essere un numero");
 					return;
 				}
+
+				nomeInviato = nome;
 				inviaAlServer("ENTRA-" + nome + "-" + pin);
 			});
 			rightPanel.add(inviaEntraStanza);
@@ -319,7 +332,7 @@ public class Client {
 	}
 
 	// ###### SECONDA PARTE: STANZA DI ATTESA ######
-	public void creaStanzaDiAttesa(String messaggio) {
+	public void creaStanzaDiAttesa() {
 		finestra = new JFrame("Zompa Montani client - Stanza di attesa");
 		finestra.setSize(1000, 800);
 		finestra.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -328,11 +341,16 @@ public class Client {
 		pannelloAttesa.setLayout(null);
 		pannelloAttesa.setBackground(Color.decode("#1C6634"));
 
-		JLabel labelAttesa = new JLabel(messaggio + " - in attesa degli altri giocatori...");
+		JLabel labelAttesa = new JLabel("In attesa che il creatore avvii la partita");
 		labelAttesa.setFont(new Font("Arial", Font.BOLD, 28));
 		labelAttesa.setForeground(Color.BLACK);
 		labelAttesa.setBounds(50, 50, 900, 50);
 		pannelloAttesa.add(labelAttesa);
+
+		areaGiocatori = new JTextArea();
+		areaGiocatori.setEditable(false); // l'utente non ci scrive
+		areaGiocatori.setBounds(50, 130, 450, 430);
+		pannelloAttesa.add(areaGiocatori);
 
 		// bottone AVVIA PARTITA: lo vedono tutti, ma e' attivo solo per il creatore
 		btnAvviaPartita = new JButton(creatore ? "AVVIA PARTITA" : "RISERVATO AL CREATORE");
@@ -385,25 +403,93 @@ public class Client {
 			if (comando.equals("ERRORE")) {
 				// il socket resta aperto: mostro l'errore e l'utente corregge e riprova
 				JOptionPane.showMessageDialog(finestra, messaggio, "Errore", JOptionPane.ERROR_MESSAGE);
-			} else if (comando.equals("OK")) {
+			} else if (comando.equals("SALA DI ATTESA")) {
 				finestra.dispose(); // chiude la finestra di scelta
-				if (messaggio.equals("Stanza creata"))
-					creatore = true;
-				System.out.println("creatore: " + creatore);
-				creaStanzaDiAttesa(messaggio);
-			} else {
+				creaStanzaDiAttesa();
+				scriviListaGiocatori(p[1].split(";"));
+				avviaAscolto();
+			} // non puo mai arrivare partita avviata, per arrivare partita avviata prima deve arrivare perforza sala di attesa
+			else {
 				JOptionPane.showMessageDialog(finestra, "Risposta sconosciuta dal server: " + stringaRicevutaDalServer,
 						"Errore", JOptionPane.ERROR_MESSAGE);
 			}
 
-			// se leggo PARTITA AVVIATA allora creo la schermata della partita new jframe(Zompa montani gioco) e chiudo la finestra di attesa .dispose
-			// 
+			// se leggo PARTITA AVVIATA allora creo la schermata della partita new
+			// jframe(Zompa montani gioco) e chiudo la finestra di attesa .dispose
+			//
 
 		} catch (Exception e) {
 			System.out.println(e.getMessage());
 			System.out.println("Errore durante la comunicazione col server");
 			System.exit(1);
 		}
+	}
+
+	// tutta la partita sara qui
+	public void avviaAscolto() {
+		Thread ascoltatore = new Thread(new Runnable() {
+
+			@Override
+			public void run() {
+				// questo codice gira NEL NUOVO THREAD
+				try {
+					String riga;
+
+					// 3) ciclo di ascolto: readLine si blocca finché non arriva una riga
+					// (blocca SOLO questo thread, la finestra resta libera)
+					while ((riga = inDalServer.readLine()) != null) {
+
+						System.out.println("In dal server: " + riga);
+						String[] p = riga.split("-"); // "SALA DI ATTESA" | "Mario;Luigi;" | "2"
+						String[] nomi = p[1].split(";"); // {"Mario", "Luigi"}
+
+						switch (p[0]) {
+							case "SALA DI ATTESA":
+								// il testo lo aggiorniamo qua (so troppo forte)
+								scriviListaGiocatori(nomi);
+								break;
+
+							case "PARTITA AVVIATA":
+								finestra.dispose();
+								TavoloGioco tavoloDaGioco = new TavoloGioco(nomeInviato, nomi, p[2], p[3]);
+								// ... più avanti: aprire il tavolo ...
+								break; // esco da run(): il thread finisce
+
+							case "ERRORE":
+								btnAvviaPartita.setEnabled(creatore); // evita di premerlo due volte
+								String messaggioErroreServer = p[1];
+								JOptionPane.showMessageDialog(finestra, messaggioErroreServer, "Errore",
+										JOptionPane.ERROR_MESSAGE);
+								break;
+						}
+					}
+					// se esco dal while, readLine ha dato null: il server ha chiuso
+
+				} catch (Exception e) {
+					System.out.println("Errore nell'ascolto: " + e.getMessage());
+				}
+			}
+		});
+
+		// gira in parallelo al resto del programma
+		ascoltatore.start();
+	}
+
+	public void scriviListaGiocatori(String[] giocatori) {
+		String testo = "Giocatori presenti: " + giocatori.length + "\n\n";
+		for (int i = 0; i < giocatori.length; i++) {
+			testo += giocatori[i];
+			if (i == 0) {
+				testo += " (creatore)";
+			}
+			testo += "\n";
+		}
+		areaGiocatori.setText(testo); // metodo 1: setText chiamato direttamente
+
+		// sono il creatore se il primo nome della lista e' il mio
+		creatore = giocatori[0].equalsIgnoreCase(nomeInviato);
+		btnAvviaPartita.setText(creatore ? "AVVIA PARTITA" : "RISERVATO AL CREATORE");
+		btnAvviaPartita.setEnabled(creatore);
 	}
 
 	// ###### METODI DI AUSILIO #######

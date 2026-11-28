@@ -3,6 +3,7 @@ import java.awt.Font;
 import java.awt.Image;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.util.ArrayList;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -18,20 +19,19 @@ public class TavoloGioco {
 	JPanel playerPanel; // la mia carta e i bottoni (in basso dentro al leftPanel)
 	JSplitPane splitPane;
 
-	// ###### DATI DELLA PARTITA (per ora fissi, poi arriveranno dal server) ######
-	int pinStanza = 1234;
-	int numGiocatori = 5;
-	int maxGiocatori = 8;
-	int numeroMano = 1;
-	String nomeMazziere = "Luca";
-	int viteMax = 3; // vite iniziali della stanza, serve per disegnare i pallini vuoti
+	// ###### DATI DELLA PARTITA (arrivano dal messaggio PARTITA AVVIATA) ######
+	int pinStanza;
+	int numGiocatori;
+	int numeroMano = 1; // la partita parte sempre dalla mano 1
+	String nomeMazziere;
+	int viteMax; // vite iniziali della stanza, serve per disegnare i pallini vuoti
 
-	// ###### DATI DEL GIOCATORE (per ora fissi, poi arriveranno dal server) ######
-	String giocatoreNome = "Marco";
-	int giocatoreIndice = 1; // posizione nell'ordine di gioco
-	int giocatoreVite = 3;
-	boolean giocatoreEliminato = false;
-	Carta giocatoreCarta = new Carta(3, "Coppe"); // da qui si prende anche il percorso dell'immagine
+	// ###### GIOCATORI ######
+	// tutti i giocatori in ordine di gioco (indice 1 = primo della lista)
+	ArrayList<GiocatoreClient> giocatori;
+	// io: e' lo STESSO oggetto che sta nella lista, non una copia.
+	// se cambio le vite da qui cambiano anche nella lista e viceversa
+	GiocatoreClient giocatoreClient;
 
 	// ###### COMPONENTI DA AGGIORNARE DURANTE LA PARTITA ######
 	// attributi (non variabili locali) cosi' si potranno cambiare quando arrivano i
@@ -39,6 +39,34 @@ public class TavoloGioco {
 	JLabel labelPin, labelGiocatori, labelMano, labelMazziere;
 	JLabel labelCartaPlayer, labelNomePlayer, labelVitePlayer;
 	JButton btnTieni, btnScambio;
+
+	// nomeGiocatore = il mio nome (nomeInviato del Client)
+	// giocatoriPresentiStanza = p[1].split(";") del messaggio PARTITA AVVIATA
+	// stringPinStanza = p[2], stringViteMax = p[3]
+	public TavoloGioco(String nomeGiocatore, String[] giocatoriPresentiStanza, String stringPinStanza,
+			String stringViteMax) {
+		this.pinStanza = Integer.parseInt(stringPinStanza);
+		this.viteMax = Integer.parseInt(stringViteMax);
+		this.numGiocatori = giocatoriPresentiStanza.length;
+
+		// creo un GiocatoreClient per ogni nome, nello stesso ordine del server
+		this.giocatori = new ArrayList<>();
+		for (int i = 0; i < giocatoriPresentiStanza.length; i++) {
+			// tutti partono con le vite iniziali, indice da 1 come sul server
+			GiocatoreClient g = new GiocatoreClient(giocatoriPresentiStanza[i], viteMax, i + 1);
+			giocatori.add(g);
+
+			// se e' il mio nome questo sono io
+			if (giocatoriPresentiStanza[i].equalsIgnoreCase(nomeGiocatore)) {
+				this.giocatoreClient = g;
+			}
+		}
+
+		// alla prima mano il mazziere e' il giocatore con indice 1 (posizione 0)
+		this.nomeMazziere = giocatori.get(0).getNome();
+
+		creaTavolo();
+	}
 
 	public void creaTavolo() {
 		finestra = new JFrame("Zompa Montani gioco");
@@ -75,7 +103,7 @@ public class TavoloGioco {
 		labelPin.setBounds(20, 10, 170, 30);
 		leftPanel.add(labelPin);
 
-		labelGiocatori = new JLabel("Giocatori: " + numGiocatori + " / " + maxGiocatori);
+		labelGiocatori = new JLabel("Giocatori: " + numGiocatori);
 		labelGiocatori.setFont(new Font("Arial", Font.PLAIN, 18));
 		labelGiocatori.setForeground(Color.BLACK);
 		labelGiocatori.setBounds(200, 10, 170, 30);
@@ -112,6 +140,37 @@ public class TavoloGioco {
 				posto.setBounds(x, y, larghezza, altezza);
 				leftPanel.add(posto);
 
+				// se c'e' un giocatore per questo posto scrivo i suoi dati,
+				// altrimenti il rettangolo resta vuoto (es. 3 giocatori -> 5 posti vuoti)
+				if (indiceGiocatoriPresenti < giocatori.size()) {
+					GiocatoreClient g = giocatori.get(indiceGiocatoriPresenti);
+
+					// nome in alto a sinistra
+					JLabel labelNome = new JLabel(g.getNome());
+					labelNome.setFont(new Font("Arial", Font.BOLD, 18));
+					labelNome.setForeground(Color.WHITE);
+					labelNome.setBounds(10, 8, 150, 25);
+					posto.add(labelNome);
+
+					// vite affianco al nome
+					JLabel labelVite = new JLabel(scriviVite(g.getVite()));
+					labelVite.setFont(new Font("Arial", Font.BOLD, 16));
+					labelVite.setForeground(Color.ORANGE);
+					labelVite.setBounds(165, 8, 85, 25);
+					posto.add(labelVite);
+
+					// carta sotto, al centro: dorso se e' coperta (null), altrimenti la carta vera
+					String percorsoCarta;
+					if (g.getCarta() == null) {
+						percorsoCarta = "image/Dorso.png";
+					} else {
+						percorsoCarta = g.getCarta().getPercorsoImmagineCarta();
+					}
+					JLabel labelCarta = new JLabel(caricaImmagine(percorsoCarta, 90, 152));
+					labelCarta.setBounds((larghezza - 90) / 2, 45, 90, 152);
+					posto.add(labelCarta);
+				}
+
 				indiceGiocatoriPresenti++; // un rettangolo in piu' a ogni iterazione
 			}
 		}
@@ -125,18 +184,24 @@ public class TavoloGioco {
 		playerPanel.setBounds(10, 520, 1080, 180); // in basso, largo quasi quanto il tavolo
 		leftPanel.add(playerPanel);
 
-		// la carta: immagine presa dal percorso salvato nella Carta del giocatore
-		labelCartaPlayer = new JLabel(caricaImmagine(giocatoreCarta.getPercorso_immagine(), 90, 152));
+		// la carta: se e' null e' coperta e mostro il dorso, altrimenti la carta vera
+		String percorsoCarta;
+		if (giocatoreClient.getCarta() == null) {
+			percorsoCarta = "image/Dorso.png";
+		} else {
+			percorsoCarta = giocatoreClient.getCarta().getPercorsoImmagineCarta();
+		}
+		labelCartaPlayer = new JLabel(caricaImmagine(percorsoCarta, 90, 152));
 		labelCartaPlayer.setBounds(15, 14, 90, 152);
 		playerPanel.add(labelCartaPlayer);
 
-		labelNomePlayer = new JLabel(giocatoreNome);
+		labelNomePlayer = new JLabel(giocatoreClient.getNome());
 		labelNomePlayer.setFont(new Font("Arial", Font.BOLD, 26));
 		labelNomePlayer.setForeground(Color.WHITE);
 		labelNomePlayer.setBounds(130, 15, 400, 35);
 		playerPanel.add(labelNomePlayer);
 
-		labelVitePlayer = new JLabel("Vite: " + scriviVite(giocatoreVite));
+		labelVitePlayer = new JLabel("Vite: " + scriviVite(giocatoreClient.getVite()));
 		labelVitePlayer.setFont(new Font("Arial", Font.BOLD, 20));
 		labelVitePlayer.setForeground(Color.ORANGE);
 		labelVitePlayer.setBounds(130, 55, 400, 30);
@@ -189,10 +254,5 @@ public class TavoloGioco {
 		ImageIcon icona = new ImageIcon(percorso);
 		Image img = icona.getImage().getScaledInstance(larghezza, altezza, Image.SCALE_SMOOTH);
 		return new ImageIcon(img);
-	}
-
-	public static void main(String[] args) {
-		TavoloGioco tavolo = new TavoloGioco();
-		tavolo.creaTavolo();
 	}
 }
