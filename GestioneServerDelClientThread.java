@@ -107,15 +107,23 @@ public class GestioneServerDelClientThread extends Thread {
 
                             if (stanza.getNumGiocatoriStanza() >= 2) {
                                 if (!stanza.getIsPlaying()) {
-                                    if (stanza.getGiocatoriStanza().get(0) == giocatore) { // controlloc che la avvi
-                                                                                           // solo
-                                                                                           // chi
-                                                                                           // l'ha creata o chi sia ad
-                                                                                           // indice 0
-                                        broadcastMessage("PARTITA AVVIATA-" + nomi + "-" + stanza.getPin() + "-"
-                                                + stanza.getViteIniziali()); // formato: PARTITA
-                                                                                                                    // AVVIATA-nome1,2,3-pin-vite-numgiocatoripresenti
+                                    if (stanza.getGiocatoriStanza().get(0) == giocatore) { // controllo che la avvi solo chi l'ha creata o chi sia ad indice 0
+                                        broadcastMessage("PARTITA AVVIATA-" + nomi + "-" + stanza.getPin() + "-" + stanza.getViteIniziali()); // formato: PARTITA AVVIATA-nome1,2,3-pin-vite-numgiocatoripresenti
                                         stanza.setIsPLaying(true);
+                                        /* 
+                                        per ogni giocatore della stanza
+                                        controllare se e' in vita
+                                        inviare in broadcast MANO 1-giocatore1
+                                        ricevere se scambia o tiene (SCAMBIA-giocatore-carta), (TIENE-giocatore)
+                                        SE SCAMBIA:
+                                            controllare la carta del giocatore al quale viene chiesto lo scambio se ha il re lo scambio viene bloccato e le carte rimangono cosi
+                                            se ha il cavallo chiedere lo scambio al giocatore dopo del cavallo
+                                            altrimetni per quualsiasi altra carta:
+                                                modificare la carta al giocatore che ha scambiato
+                                                modificare la carta al giocatore che ha subito lo scambio
+                                        SE NON SCAMBIA:
+                                            passare al giocatore successivo
+                                        */
                                     } else {
                                         giocatore.invia("ERRORE-Solo il creatore della stanza la puo' avviare");
                                     }
@@ -135,8 +143,7 @@ public class GestioneServerDelClientThread extends Thread {
                     // qui piu' avanti i comandi della partita (TIENI, SCAMBIA, ...)
 
                     default:
-                        // invia() e non writeBytes: al mio client possono scrivere anche gli altri
-                        // thread
+                        // invia() e non writeBytes: al mio client possono scrivere anche gli altri thread
                         giocatore.invia("ERRORE-Comando sconosciuto");
                         break;
                 }
