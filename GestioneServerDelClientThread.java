@@ -111,6 +111,13 @@ public class GestioneServerDelClientThread extends Thread {
                                         broadcastMessage("PARTITA AVVIATA-" + nomi + "-" + stanza.getPin() + "-" + stanza.getViteIniziali()); // formato: PARTITA AVVIATA-nome1,2,3-pin-vite-numgiocatoripresenti
                                         stanza.setIsPLaying(true);
                                         /* 
+                                        assgnare le carte a tutti i giocatori della stanza
+                                        come assegnare:
+                                            numero casuale da 1 a 10 (numero)
+                                            seme casuale tra 1 e 4 (1=denari, 2=spade, 3=coppe, 4=bastoni)
+                                            per ogni carta generata controllare se ce gia nell'arraylist delle carte mazzo, se ce la rigneriamo facciamo questo per il numero di giocatori in vita
+                                            le carte con le quali si gioca le mettiamo nell'arraylist cartemanoattuale, le aggiungiamo anche all'arraylist cartemazzousate
+                                            dall'arraylist mazzo le togliamo invece
                                         per ogni giocatore della stanza
                                         controllare se e' in vita
                                         inviare in broadcast MANO 1-giocatore1
