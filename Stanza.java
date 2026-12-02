@@ -43,6 +43,9 @@ public class Stanza {
                 mazzo.add(new Carta(numero, seme));
             }
         }
+
+        // aggiungo in punto a caso carta preside (si comporta come carlo acutis), porchetta, carlo acutis, cocacolafake, ideatore in posizione random
+        // la prima volta lo deve inserire tra 0 e 39, la seconda tra 0 e 40, la terza tra 0 e 41
     }
 
     // controlla se nel mazzo c'è già una carta con quel numero e quel seme

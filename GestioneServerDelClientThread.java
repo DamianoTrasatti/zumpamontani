@@ -113,23 +113,24 @@ public class GestioneServerDelClientThread extends Thread {
                                         /* 
                                         assgnare le carte a tutti i giocatori della stanza
                                         come assegnare:
-                                            numero casuale da 1 a 10 (numero)
-                                            seme casuale tra 1 e 4 (1=denari, 2=spade, 3=coppe, 4=bastoni)
-                                            per ogni carta generata controllare se ce gia nell'arraylist delle carte mazzo, se ce la rigneriamo facciamo questo per il numero di giocatori in vita
+                                            prendere le carte con indice 0 poi 1 e cosi via dal mazzo. se esce la carta creatore (per rendere piu difficile il fatto che si trovi) facciamo estrarre prima un boolean e deve essere true (a caso) poi facciamo estrarre un numero tra 0 e 10 e deve essere 6 (a caso) e se sono tutte e due giuste allora lascia la carta al giocatore. altrimenti la carta la scartiamo e la togliamo dal mazzo
+                                            per ogni carta generata controllare se ce gia nell'arraylist delle carte mazzo, se ce la rigneriamo facciamo questo per il numero di giocatori in vita, un giocatore è morto quando dentro all'array list di stanza risulta null. quindi prendiamo l'array e controlliamo quanti sono quelli in
                                             le carte con le quali si gioca le mettiamo nell'arraylist cartemanoattuale, le aggiungiamo anche all'arraylist cartemazzousate
                                             dall'arraylist mazzo le togliamo invece
-                                        per ogni giocatore della stanza
-                                        controllare se e' in vita
-                                        inviare in broadcast MANO 1-giocatore1
-                                        ricevere se scambia o tiene (SCAMBIA-giocatore-carta), (TIENE-giocatore)
-                                        SE SCAMBIA:
-                                            controllare la carta del giocatore al quale viene chiesto lo scambio se ha il re lo scambio viene bloccato e le carte rimangono cosi
-                                            se ha il cavallo chiedere lo scambio al giocatore dopo del cavallo
-                                            altrimetni per quualsiasi altra carta:
-                                                modificare la carta al giocatore che ha scambiato
-                                                modificare la carta al giocatore che ha subito lo scambio
-                                        SE NON SCAMBIA:
-                                            passare al giocatore successivo
+                                        per ogni giocatore della stanza:
+                                            controllare se e' in vita
+                                            inviare in broadcast MANO 1-giocatore1,viteg1;giocatore2,viteg2 e cosi via
+                                            ricevere se scambia o tiene (SCAMBIA-giocatore-carta), (TIENE-giocatore)
+                                            SE SCAMBIA:
+                                                controllare la carta del giocatore al quale viene chiesto lo scambio se ha il re lo scambio viene bloccato e le carte rimangono cosi
+                                                se ha il cavallo chiedere lo scambio al giocatore dopo del cavallo
+                                                altrimetni per quualsiasi altra carta:
+                                                    modificare la carta al giocatore che ha scambiato
+                                                    modificare la carta al giocatore che ha subito lo scambio
+                                            SE NON SCAMBIA:
+                                                passare al giocatore successivo
+
+                                            se non ci sono piu giocatori la mano è conclusa e quindi tutti scoprono le carte e facciamo i controlli per chi perde la vita
                                         */
                                     } else {
                                         giocatore.invia("ERRORE-Solo il creatore della stanza la puo' avviare");
