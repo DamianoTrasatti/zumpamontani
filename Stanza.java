@@ -11,6 +11,9 @@ public class Stanza {
     private int indiceMazziere; // Lo inizializziamo a 1
     private boolean isPlaying; // true se hanno iniziato a giocare
 
+    private int numeroMano = 1; // la partita parte dalla mano 1
+    private int indiceTurnoGiocatore = 0; // indice del giocatore che deve muovere (0 = nessuno)
+
     private ArrayList<Giocatore> giocatoriStanza;
     private ArrayList<Carta> mazzo;
 
@@ -30,9 +33,14 @@ public class Stanza {
         costruisciMazzo();
     }
 
+    // crea il mazzo da zero
+    // si usa nel costruttore e quando le carte rimaste non bastano per una nuova mano
     private void costruisciMazzo() {
         String[] semi = {"Coppe", "Denari", "Spade", "Bastoni"};
         Random random = new Random();
+
+        // svuoto il mazzo: le carte vecchie rimaste si buttano via
+        mazzo.clear();
 
         while (mazzo.size() < 40) {
             int s = random.nextInt(4) + 1;       // da 1 a 4
@@ -44,8 +52,20 @@ public class Stanza {
             }
         }
 
-        // aggiungo in punto a caso carta preside (si comporta come carlo acutis), porchetta, carlo acutis, cocacolafake, ideatore in posizione random
-        // la prima volta lo deve inserire tra 0 e 39, la seconda tra 0 e 40, la terza tra 0 e 41
+        // carte speciali: non hanno numero (numero = 0), il seme e' il nome della carta
+        // ognuna in una posizione a caso: nextInt(size + 1) va da 0 a size compreso
+        // la prima tra 0 e 40, la seconda tra 0 e 41, e cosi' via
+        // !!! LA CARTA SI PUO INSERIRE ANCHE ALLA FINE !!! (+1)
+        mazzo.add(random.nextInt(mazzo.size() + 1), new Carta(0, "preside")); 
+        mazzo.add(random.nextInt(mazzo.size() + 1), new Carta(0, "carloacutis"));
+        mazzo.add(random.nextInt(mazzo.size() + 1), new Carta(0, "porchetta"));
+        mazzo.add(random.nextInt(mazzo.size() + 1), new Carta(0, "cocacolafake"));
+
+        // ideatore per ultimo: entra solo se escono tutte e due le condizioni
+        // probabilita' 1/2 * 1/10 = 5% ogni volta che si costruisce il mazzo
+        if (random.nextBoolean() && random.nextInt(10) == 6) {
+            mazzo.add(random.nextInt(mazzo.size() + 1), new Carta(0, "ideatore"));
+        }
     }
 
     // controlla se nel mazzo c'è già una carta con quel numero e quel seme
@@ -56,6 +76,62 @@ public class Stanza {
             }
         }
         return false;
+    }
+
+    // ###### METODI PER LA MANO ######
+    // ATTENZIONE: chiamarli solo quando si ha gia' il lock di Server.mutexStanze
+
+    // prima di ogni mano controllo se le carte rimaste bastano, altrimenti ricostruisco il mazzo
+    // ne servono almeno: giocatori in vita + cavalli nel mazzo + 1 (per il mazziere)
+    public void preparaMazzo() {
+        int giocatoriInVita = 0;
+        for (Giocatore g : giocatoriStanza) {
+            if (!g.isEliminato()) {
+                giocatoriInVita++;
+            }
+        }
+
+        // il numero di carte minimo che servono: n giocaori + n cavalli + 1 (per il mazzo)
+        if (mazzo.size() < giocatoriInVita + contaCavalli() + 1) {
+            costruisciMazzo();
+        }
+    }
+
+    // prende la prima carta del mazzo e la toglie: le carte giocate vanno via
+    public Carta pescaCarta() {
+        return mazzo.remove(0); // restituisce l'elemento eliminato
+    }
+
+    // conta i cavalli rimasti nel mazzo (cavallo = 9)
+    public int contaCavalli() {
+        int cavalli = 0;
+        for (Carta c : mazzo) {
+            if (c.getNumero() == 9) {
+                cavalli++;
+            }
+        }
+        return cavalli;
+    }
+
+    // restituisce il giocatore con quell'indice
+    // gli indici dei giocatori partono da 1, le posizioni della lista da 0: per questo -1
+    public Giocatore getGiocatore(int indice) {
+        return giocatoriStanza.get(indice - 1);
+    }
+
+    // riceve l'indice di un giocatore e restituisce l'indice del prossimo giocatore in vita
+    // scorre la lista dal giocatore dopo fino all'ultimo, senza ricominciare da capo
+    // se non trova nessuno restituisce lo stesso indice: vuol dire che si scambia con il mazzo
+    public int prossimoInVita(int indice) {
+        // il giocatore con indice N sta in posizione N-1, quindi quello dopo sta in posizione N
+        // se indice e' l'ultimo giocatore il for non parte nemmeno
+        for (int i = indice; i < giocatoriStanza.size(); i++) {
+            Giocatore g = giocatoriStanza.get(i);
+            if (!g.isEliminato()) {
+                return g.getIndice();
+            }
+        }
+        return indice; // nessuno in vita dopo di lui: si scambia con il mazzo
     }
 
     // ###### GET ######
@@ -99,6 +175,14 @@ public class Stanza {
         return mazzo;
     }
 
+    public int getNumeroMano() {
+        return numeroMano;
+    }
+
+    public int getindiceTurnoGiocatore() {
+        return indiceTurnoGiocatore;
+    }
+
     // ###### SET ######
     public void setPin(int pin) {
         this.pin = pin;
@@ -134,5 +218,13 @@ public class Stanza {
 
     public void setMazzo(ArrayList<Carta> mazzo) {
         this.mazzo = mazzo;
+    }
+
+    public void setNumeroMano(int numeroMano) {
+        this.numeroMano = numeroMano;
+    }
+
+    public void setindiceTurnoGiocatore(int indiceTurnoGiocatore) {
+        this.indiceTurnoGiocatore = indiceTurnoGiocatore;
     }
 }

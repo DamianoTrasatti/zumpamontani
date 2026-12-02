@@ -17,6 +17,13 @@ public class Carta {
     // es. 1 Bastoni -> image/Bastoni01.png
     // seme deve arrivare scritto bene! Bastoni no BASTONI no bastoni
     private String calcolaPercorso(int numero, String seme) {
+        // carte speciali: non hanno numero, l'immagine ha il nome della carta
+        // es. preside -> image/preside.png
+        if (seme.equals("preside") || seme.equals("carloacutis") || seme.equals("porchetta")
+                || seme.equals("cocacolafake") || seme.equals("ideatore")) {
+            return "image/" + seme + ".png";
+        }
+
         String numeroDueCifre = String.format("%02d", numero); // 1 -> 01
         return "image/" + seme + numeroDueCifre + ".png";
     }

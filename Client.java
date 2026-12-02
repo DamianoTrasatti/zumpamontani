@@ -52,6 +52,9 @@ public class Client {
 	// quando il creatore esce e il server sceglie il nuovo creatore
 	JButton btnAvviaPartita;
 
+	// ###### ATTRIBUTI TAVOLO ###### 
+	TavoloGioco tavoloDaGioco;
+
 	public Socket connetti() {
 		System.out.println("2 UN CLIENT partito in esecuzione");
 		try {
@@ -441,17 +444,17 @@ public class Client {
 
 						System.out.println("In dal server: " + riga);
 						String[] p = riga.split("-"); // "SALA DI ATTESA" | "Mario;Luigi;" | "2"
-						String[] nomi = p[1].split(";"); // {"Mario", "Luigi"}
 
 						switch (p[0]) {
 							case "SALA DI ATTESA":
+								String[] nomi = p[1].split(";"); // {"Mario", "Luigi"}
 								// il testo lo aggiorniamo qua (so troppo forte)
 								scriviListaGiocatori(nomi);
 								break;
 
 							case "PARTITA AVVIATA":
 								finestra.dispose();
-								TavoloGioco tavoloDaGioco = new TavoloGioco(nomeInviato, nomi, p[2], p[3]);
+								tavoloDaGioco = new TavoloGioco(Client.this, nomeInviato, p[1].split(";"), p[2], p[3]); // nome del client, nomi di tutti, pin, vite iniziali
 								// ... più avanti: aprire il tavolo ...
 								break; // esco da run(): il thread finisce
 

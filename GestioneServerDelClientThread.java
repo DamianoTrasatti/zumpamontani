@@ -81,10 +81,13 @@ public class GestioneServerDelClientThread extends Thread {
                     nomiGiocatori += g.getNome() + ";"; // .split scarta le stringhe vuote finale che culo
 
                 broadcastMessage("SALA DI ATTESA-" + nomiGiocatori + "-" + stanza.getNumGiocatoriStanza());
-                if (stanza.getIsPlaying())
-                    broadcastMessage(
-                            "PARTITA AVVIATA-" + nomiGiocatori + "-" + stanza.getPin() + "-" + stanza.getViteIniziali()); // formato: PARTITA
-                // AVVIATA-nome1,2,3-pin-vite-numgiocatoripresenti
+                if (stanza.getIsPlaying()) {
+                    broadcastMessage("PARTITA AVVIATA-" + nomiGiocatori + "-" + stanza.getPin() + "-"
+                            + stanza.getViteIniziali()); // formato: PARTITA
+                                                         // AVVIATA-nome1,2,3-pin-vite-numgiocatoripresenti
+                    iniziaMano();
+                }
+
                 // se il thread legge il messaggio di avvio partita allora mandiamo in broadcast
                 // PARTITA AVVIATA a tutti i giocatori
             } finally {
@@ -107,31 +110,14 @@ public class GestioneServerDelClientThread extends Thread {
 
                             if (stanza.getNumGiocatoriStanza() >= 2) {
                                 if (!stanza.getIsPlaying()) {
-                                    if (stanza.getGiocatoriStanza().get(0) == giocatore) { // controllo che la avvi solo chi l'ha creata o chi sia ad indice 0
-                                        broadcastMessage("PARTITA AVVIATA-" + nomi + "-" + stanza.getPin() + "-" + stanza.getViteIniziali()); // formato: PARTITA AVVIATA-nome1,2,3-pin-vite-numgiocatoripresenti
+                                    if (stanza.getGiocatoriStanza().get(0) == giocatore) { // controllo che la avvi solo
+                                                                                           // chi l'ha creata o chi sia
+                                                                                           // ad indice 0
+                                        broadcastMessage("PARTITA AVVIATA-" + nomi + "-" + stanza.getPin() + "-"
+                                                + stanza.getViteIniziali()); // formato: PARTITA
+                                                                             // AVVIATA-nome1,2,3-pin-vite-numgiocatoripresenti
                                         stanza.setIsPLaying(true);
-                                        /* 
-                                        assgnare le carte a tutti i giocatori della stanza
-                                        come assegnare:
-                                            prendere le carte con indice 0 poi 1 e cosi via dal mazzo. se esce la carta creatore (per rendere piu difficile il fatto che si trovi) facciamo estrarre prima un boolean e deve essere true (a caso) poi facciamo estrarre un numero tra 0 e 10 e deve essere 6 (a caso) e se sono tutte e due giuste allora lascia la carta al giocatore. altrimenti la carta la scartiamo e la togliamo dal mazzo
-                                            per ogni carta generata controllare se ce gia nell'arraylist delle carte mazzo, se ce la rigneriamo facciamo questo per il numero di giocatori in vita, un giocatore è morto quando dentro all'array list di stanza risulta null. quindi prendiamo l'array e controlliamo quanti sono quelli in
-                                            le carte con le quali si gioca le mettiamo nell'arraylist cartemanoattuale, le aggiungiamo anche all'arraylist cartemazzousate
-                                            dall'arraylist mazzo le togliamo invece
-                                        per ogni giocatore della stanza:
-                                            controllare se e' in vita
-                                            inviare in broadcast MANO 1-giocatore1,viteg1;giocatore2,viteg2 e cosi via
-                                            ricevere se scambia o tiene (SCAMBIA-giocatore-carta), (TIENE-giocatore)
-                                            SE SCAMBIA:
-                                                controllare la carta del giocatore al quale viene chiesto lo scambio se ha il re lo scambio viene bloccato e le carte rimangono cosi
-                                                se ha il cavallo chiedere lo scambio al giocatore dopo del cavallo
-                                                altrimetni per quualsiasi altra carta:
-                                                    modificare la carta al giocatore che ha scambiato
-                                                    modificare la carta al giocatore che ha subito lo scambio
-                                            SE NON SCAMBIA:
-                                                passare al giocatore successivo
-
-                                            se non ci sono piu giocatori la mano è conclusa e quindi tutti scoprono le carte e facciamo i controlli per chi perde la vita
-                                        */
+                                        iniziaMano();
                                     } else {
                                         giocatore.invia("ERRORE-Solo il creatore della stanza la puo' avviare");
                                     }
@@ -146,12 +132,157 @@ public class GestioneServerDelClientThread extends Thread {
                         }
 
                         // punto 5: controlli e broadcast di PARTITA AVVIATA
-                        break;
+                    break;
 
                     // qui piu' avanti i comandi della partita (TIENI, SCAMBIA, ...)
+                    /*
+                     * assgnare le carte a tutti i giocatori della stanza
+                     * come assegnare:
+                     * prendere le carte con indice 0 poi 1 e cosi via dal mazzo. se esce la carta
+                     * creatore (per rendere piu difficile il fatto che si trovi) facciamo estrarre
+                     * prima un boolean e deve essere true (a caso) poi facciamo estrarre un numero
+                     * tra 0 e 10 e deve essere 6 (a caso) e se sono tutte e due giuste allora
+                     * lascia la carta al giocatore. altrimenti la carta la scartiamo e la togliamo
+                     * dal mazzo
+                     * per ogni carta generata controllare se ce gia nell'arraylist delle carte
+                     * mazzo, se ce la rigneriamo facciamo questo per il numero di giocatori in
+                     * vita, un giocatore è morto quando dentro all'array list di stanza risulta
+                     * null. quindi prendiamo l'array e controlliamo quanti sono quelli in
+                     * le carte con le quali si gioca le mettiamo nell'arraylist cartemanoattuale,
+                     * le aggiungiamo anche all'arraylist cartemazzousate
+                     * dall'arraylist mazzo le togliamo invece
+                     * per ogni giocatore della stanza:
+                     * controllare se e' in vita
+                     * inviare in broadcast MANO 1-giocatore1,viteg1;giocatore2,viteg2 e cosi via
+                     * ricevere se scambia o tiene (SCAMBIA-giocatore-carta), (TIENE-giocatore)
+                     * SE SCAMBIA:
+                     * controllare la carta del giocatore al quale viene chiesto lo scambio se ha il
+                     * re lo scambio viene bloccato e le carte rimangono cosi
+                     * se ha il cavallo chiedere lo scambio al giocatore dopo del cavallo
+                     * altrimetni per quualsiasi altra carta:
+                     * modificare la carta al giocatore che ha scambiato
+                     * modificare la carta al giocatore che ha subito lo scambio
+                     * SE NON SCAMBIA:
+                     * passare al giocatore successivo
+                     * 
+                     * se non ci sono piu giocatori la mano è conclusa e quindi tutti scoprono le
+                     * carte e facciamo i controlli per chi perde la vita
+                     */
+
+                    // ###### COMANDI DELLA PARTITA ######
+                    // ogni thread riceve solo le mosse del SUO giocatore: controllo che sia il suo
+                    // turno confrontando l'indice del giocatore con l'indice del turno della stanza
+
+                    // SE NON SCAMBIA: passare al giocatore successivo
+                    case "TIENI":
+                        Server.mutexStanze.lock();
+                        try {
+                            boolean isClientTurn = giocatore.getIndice() == stanza.getindiceTurnoGiocatore();
+                            if (isClientTurn) {
+                                broadcastMessage("MOSSA-" + giocatore.getNome() + " tiene la carta");
+
+                                // passo il turno al prossimo in vita
+                                int prossimo = stanza.prossimoInVita(giocatore.getIndice());
+                                if (prossimo == giocatore.getIndice()) {
+                                    // nessuno dopo di lui: la mano e' finita
+                                    // TODO fine mano: scoprire le carte e controllare le vite
+                                } else {
+                                    stanza.setindiceTurnoGiocatore(prossimo);
+                                    broadcastMessage("TURNO-" + prossimo);
+                                }
+                            } else {
+                                giocatore.invia("ERRORE-Non e' il tuo turno");
+                            }
+                        } finally {
+                            Server.mutexStanze.unlock();
+                        }
+                        break;
+
+                    case "SCAMBIA":
+                        Server.mutexStanze.lock();
+                        try {
+                            boolean isClientTurn = giocatore.getIndice() == stanza.getindiceTurnoGiocatore();
+                            if (isClientTurn) {
+                                // chi e' il giocatore dopo di me (in vita)
+                                // se non c'e' nessuno prossimoInVita restituisce il mio stesso indice
+                                int indiceProssimo = stanza.prossimoInVita(giocatore.getIndice());
+
+                                // se il prossimo restituisce il suo indice vuol dire che dopo di lui non ce nessuno e che quindi deve scambiare con il mazzo
+                                if (indiceProssimo == giocatore.getIndice()) {
+                                    // dopo di me non c'e' nessuno: scambio con il mazzo
+                                    // butto la mia carta e prendo la prima del mazzo
+                                    Carta nuova = stanza.pescaCarta();
+                                    while (nuova.getNumero() == 9) {
+                                        broadcastMessage("MOSSA-dal mazzo e' uscito un cavallo: si pesca ancora");
+                                        nuova = stanza.pescaCarta();
+                                    }
+                                    if (nuova.getNumero() == 10) {
+                                        broadcastMessage("MOSSA-scambio respinto, dal mazzo e' uscito il 10");
+                                        // la mano deve finire e la carta non deve essere scambiata:
+                                        // il giocatore tiene la sua, non faccio set e non mando CARTA
+                                    } else {
+                                        giocatore.setCartaGiocatore(nuova);
+
+                                        // la nuova carta la vede solo lui: invia, non broadcast
+                                        giocatore.invia("CARTA-" + nuova.getNumero() + "-" + nuova.getSeme());
+                                        broadcastMessage("MOSSA-" + giocatore.getNome() + " scambia con il mazzo");
+                                    }
+
+                                    // ha scambiato l'ultimo: la mano e' finita
+                                    stanza.setindiceTurnoGiocatore(0); // nessuno puo' piu' muovere
+                                    // TODO fine mano: scoprire le carte e controllare le vite
+                                } else {
+                                    // scambio con il giocatore dopo (indiceProssimo)
+                                    // ogni ramo che finisce lo scambio fa break: esce dal while (non dallo switch)
+                                    while (indiceProssimo != giocatore.getIndice()) {
+                                        Giocatore altro = stanza.getGiocatore(indiceProssimo);
+
+                                        if (altro.getCartaGiocatore().getNumero() == 9) {
+                                            // il messaggio prima di cambiare indice: il cavallo ce l'ha "altro"
+                                            broadcastMessage("MOSSA-scambio saltato " + altro.getNome() + " aveva il cavallo");
+                                            int dopo = stanza.prossimoInVita(indiceProssimo);
+                                            if (dopo == indiceProssimo) {
+                                                // dopo il cavallo non c'e' nessuno
+                                                // scambio con il mazzo
+                                                break;
+                                            }
+                                            indiceProssimo = dopo;
+                                        } else if (altro.getCartaGiocatore().getNumero() == 10) {
+                                            broadcastMessage("MOSSA-scambio respinto, " + altro.getNome() + " ha il re");
+                                            break;
+                                        } else {
+                                            // qualsiasi altra carta: modifico la carta a tutti e due
+                                            Carta mia = giocatore.getCartaGiocatore();
+                                            giocatore.setCartaGiocatore(altro.getCartaGiocatore());
+                                            altro.setCartaGiocatore(mia);
+
+                                            // la nuova carta la vede solo chi ce l'ha: invia, non broadcast
+                                            giocatore.invia("CARTA-" + giocatore.getCartaGiocatore().getNumero() + "-"
+                                                    + giocatore.getCartaGiocatore().getSeme());
+                                            altro.invia("CARTA-" + mia.getNumero() + "-" + mia.getSeme());
+                                            broadcastMessage("MOSSA-" + giocatore.getNome() + " scambia la carta con " + altro.getNome());
+                                            break;
+                                        }
+                                    }
+
+                                    // in ogni caso (scambio fatto, respinto o saltato) il turno passa al prossimo
+                                    int prossimo = stanza.prossimoInVita(giocatore.getIndice());
+                                    stanza.setindiceTurnoGiocatore(prossimo);
+                                    broadcastMessage("TURNO-" + prossimo);
+                                }
+
+                            } else {
+                                giocatore.invia("ERRORE-Non e' il tuo turno");
+                            }
+                        } finally {
+                            Server.mutexStanze.unlock();
+                        }
+                        break;
+
 
                     default:
-                        // invia() e non writeBytes: al mio client possono scrivere anche gli altri thread
+                        // invia() e non writeBytes: al mio client possono scrivere anche gli altri
+                        // thread
                         giocatore.invia("ERRORE-Comando sconosciuto");
                         break;
                 }

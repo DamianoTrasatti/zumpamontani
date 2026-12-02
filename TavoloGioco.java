@@ -12,6 +12,8 @@ import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 
 public class TavoloGioco {
+	Client client;
+
 	// ###### ATTRIBUTI PANNELLO + JFRAME ######
 	JFrame finestra;
 	JPanel leftPanel; // tavolo
@@ -43,8 +45,9 @@ public class TavoloGioco {
 	// nomeGiocatore = il mio nome (nomeInviato del Client)
 	// giocatoriPresentiStanza = p[1].split(";") del messaggio PARTITA AVVIATA
 	// stringPinStanza = p[2], stringViteMax = p[3]
-	public TavoloGioco(String nomeGiocatore, String[] giocatoriPresentiStanza, String stringPinStanza,
+	public TavoloGioco(Client client, String nomeGiocatore, String[] giocatoriPresentiStanza, String stringPinStanza,
 			String stringViteMax) {
+		this.client = client;
 		this.pinStanza = Integer.parseInt(stringPinStanza);
 		this.viteMax = Integer.parseInt(stringViteMax);
 		this.numGiocatori = giocatoriPresentiStanza.length;
