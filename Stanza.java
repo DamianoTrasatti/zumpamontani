@@ -1,4 +1,5 @@
 import java.util.ArrayList;
+import java.util.Random;
 
 public class Stanza {
     private int pin;
@@ -24,6 +25,34 @@ public class Stanza {
         this.isPlaying = false;
         this.giocatoriStanza = new ArrayList<>(); // all'inizio nessun giocatore
         this.mazzo = new ArrayList<>(); // il mazzo si riempie dopo
+
+        // quando costruisco la stanza creo il mazzo
+        costruisciMazzo();
+    }
+
+    private void costruisciMazzo() {
+        String[] semi = {"Coppe", "Denari", "Spade", "Bastoni"};
+        Random random = new Random();
+
+        while (mazzo.size() < 40) {
+            int s = random.nextInt(4) + 1;       // da 1 a 4
+            int numero = random.nextInt(10) + 1; // da 1 a 10
+            String seme = semi[s - 1];
+
+            if (!giaPresente(numero, seme)) {
+                mazzo.add(new Carta(numero, seme));
+            }
+        }
+    }
+
+    // controlla se nel mazzo c'è già una carta con quel numero e quel seme
+    private boolean giaPresente(int numero, String seme) {
+        for (Carta c : mazzo) {
+            if (c.getNumero() == numero && c.getSeme().equals(seme)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ###### GET ######
