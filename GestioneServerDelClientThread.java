@@ -304,6 +304,10 @@ public class GestioneServerDelClientThread extends Thread {
 
     }
 
+    private void iniziaMano(){
+        
+    }
+
     // manda un messaggio a tutti i giocatori della stanza ma devo escludere, per la
     // partita, il giocatore che ha mandato il messaggio (perche' lui lo sa gia') e
     // al giocatore che tocca muovere gli devo mandare un altro messaggio che dica

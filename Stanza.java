@@ -34,16 +34,17 @@ public class Stanza {
     }
 
     // crea il mazzo da zero
-    // si usa nel costruttore e quando le carte rimaste non bastano per una nuova mano
+    // si usa nel costruttore e quando le carte rimaste non bastano per una nuova
+    // mano
     private void costruisciMazzo() {
-        String[] semi = {"Coppe", "Denari", "Spade", "Bastoni"};
+        String[] semi = { "Coppe", "Denari", "Spade", "Bastoni" };
         Random random = new Random();
 
         // svuoto il mazzo: le carte vecchie rimaste si buttano via
         mazzo.clear();
 
         while (mazzo.size() < 40) {
-            int s = random.nextInt(4) + 1;       // da 1 a 4
+            int s = random.nextInt(4) + 1; // da 1 a 4
             int numero = random.nextInt(10) + 1; // da 1 a 10
             String seme = semi[s - 1];
 
@@ -56,7 +57,7 @@ public class Stanza {
         // ognuna in una posizione a caso: nextInt(size + 1) va da 0 a size compreso
         // la prima tra 0 e 40, la seconda tra 0 e 41, e cosi' via
         // !!! LA CARTA SI PUO INSERIRE ANCHE ALLA FINE !!! (+1)
-        mazzo.add(random.nextInt(mazzo.size() + 1), new Carta(0, "preside")); 
+        mazzo.add(random.nextInt(mazzo.size() + 1), new Carta(0, "preside"));
         mazzo.add(random.nextInt(mazzo.size() + 1), new Carta(0, "carloacutis"));
         mazzo.add(random.nextInt(mazzo.size() + 1), new Carta(0, "porchetta"));
         mazzo.add(random.nextInt(mazzo.size() + 1), new Carta(0, "cocacolafake"));
@@ -81,8 +82,10 @@ public class Stanza {
     // ###### METODI PER LA MANO ######
     // ATTENZIONE: chiamarli solo quando si ha gia' il lock di Server.mutexStanze
 
-    // prima di ogni mano controllo se le carte rimaste bastano, altrimenti ricostruisco il mazzo
-    // ne servono almeno: giocatori in vita + cavalli nel mazzo + 1 (per il mazziere)
+    // prima di ogni mano controllo se le carte rimaste bastano, altrimenti
+    // ricostruisco il mazzo
+    // ne servono almeno: giocatori in vita + cavalli nel mazzo + 1 (per il
+    // mazziere)
     public void preparaMazzo() {
         int giocatoriInVita = 0;
         for (Giocatore g : giocatoriStanza) {
@@ -91,7 +94,8 @@ public class Stanza {
             }
         }
 
-        // il numero di carte minimo che servono: n giocaori + n cavalli + 1 (per il mazzo)
+        // il numero di carte minimo che servono: n giocaori + n cavalli + 1 (per il
+        // mazzo)
         if (mazzo.size() < giocatoriInVita + contaCavalli() + 1) {
             costruisciMazzo();
         }
@@ -114,18 +118,29 @@ public class Stanza {
     }
 
     // restituisce il giocatore con quell'indice
-    // gli indici dei giocatori partono da 1, le posizioni della lista da 0: per questo -1
+    // gli indici dei giocatori partono da 1, le posizioni della lista da 0: per
+    // questo -1
     public Giocatore getGiocatore(int indice) {
         return giocatoriStanza.get(indice - 1);
     }
 
-    // riceve l'indice di un giocatore e restituisce l'indice del prossimo giocatore in vita
-    // scorre la lista dal giocatore dopo fino all'ultimo, senza ricominciare da capo
-    // se non trova nessuno restituisce lo stesso indice: vuol dire che si scambia con il mazzo
+    // riceve l'indice di un giocatore e restituisce l'indice del prossimo giocatore
+    // in vita
+    // scorre la lista dal giocatore dopo fino all'ultimo, senza ricominciare da
+    // capo
+    // se non trova nessuno restituisce lo stesso indice: vuol dire che si scambia
+    // con il mazzo
     public int prossimoInVita(int indice) {
-        // il giocatore con indice N sta in posizione N-1, quindi quello dopo sta in posizione N
+        // il giocatore con indice N sta in posizione N-1, quindi quello dopo sta in
+        // posizione N
         // se indice e' l'ultimo giocatore il for non parte nemmeno
         for (int i = indice; i < giocatoriStanza.size(); i++) {
+            Giocatore g = giocatoriStanza.get(i);
+            if (!g.isEliminato()) {
+                return g.getIndice();
+            }
+        }
+        for (int i = 0; i < indice; i++) {
             Giocatore g = giocatoriStanza.get(i);
             if (!g.isEliminato()) {
                 return g.getIndice();
