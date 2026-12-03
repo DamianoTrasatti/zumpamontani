@@ -132,7 +132,7 @@ public class GestioneServerDelClientThread extends Thread {
                         }
 
                         // punto 5: controlli e broadcast di PARTITA AVVIATA
-                    break;
+                        break;
 
                     // qui piu' avanti i comandi della partita (TIENI, SCAMBIA, ...)
                     /*
@@ -181,14 +181,10 @@ public class GestioneServerDelClientThread extends Thread {
                             if (isClientTurn) {
                                 broadcastMessage("MOSSA-" + giocatore.getNome() + " tiene la carta");
 
-                                // passo il turno al prossimo in vita
-                                int prossimo = stanza.prossimoInVita(giocatore.getIndice());
-                                if (prossimo == giocatore.getIndice()) {
-                                    // nessuno dopo di lui: la mano e' finita
-                                    // TODO fine mano: scoprire le carte e controllare le vite
+                                if (giocatore.getIndice() == stanza.getIndiceMazziere()) {
+                                    passaTurno(0); // ha tenuto il mazziere: la mano e' finita
                                 } else {
-                                    stanza.setindiceTurnoGiocatore(prossimo);
-                                    broadcastMessage("TURNO-" + prossimo);
+                                    passaTurno(stanza.prossimoInVita(giocatore.getIndice()));
                                 }
                             } else {
                                 giocatore.invia("ERRORE-Non e' il tuo turno");
@@ -202,74 +198,84 @@ public class GestioneServerDelClientThread extends Thread {
                         Server.mutexStanze.lock();
                         try {
                             boolean isClientTurn = giocatore.getIndice() == stanza.getindiceTurnoGiocatore();
+                            // ci basiamo sul fatto che il mazziere deve stare in vita perforza, senno chi
+                            // da le carte. l'unico che puo scambiare con il mazzo quindi è il mazziere
                             if (isClientTurn) {
                                 // chi e' il giocatore dopo di me (in vita)
                                 // se non c'e' nessuno prossimoInVita restituisce il mio stesso indice
-                                int indiceProssimo = stanza.prossimoInVita(giocatore.getIndice());
 
-                                // se il prossimo restituisce il suo indice vuol dire che dopo di lui non ce nessuno e che quindi deve scambiare con il mazzo
-                                if (indiceProssimo == giocatore.getIndice()) {
-                                    // dopo di me non c'e' nessuno: scambio con il mazzo
-                                    // butto la mia carta e prendo la prima del mazzo
-                                    Carta nuova = stanza.pescaCarta();
-                                    while (nuova.getNumero() == 9) {
-                                        broadcastMessage("MOSSA-dal mazzo e' uscito un cavallo: si pesca ancora");
-                                        nuova = stanza.pescaCarta();
-                                    }
-                                    if (nuova.getNumero() == 10) {
-                                        broadcastMessage("MOSSA-scambio respinto, dal mazzo e' uscito il 10");
-                                        // la mano deve finire e la carta non deve essere scambiata:
-                                        // il giocatore tiene la sua, non faccio set e non mando CARTA
-                                    } else {
-                                        giocatore.setCartaGiocatore(nuova);
+                                // a chi tocca dopo questa mossa (0 = la mano e' finita)
+                                int prossimoTurno;
 
-                                        // la nuova carta la vede solo lui: invia, non broadcast
-                                        giocatore.invia("CARTA-" + nuova.getNumero() + "-" + nuova.getSeme());
-                                        broadcastMessage("MOSSA-" + giocatore.getNome() + " scambia con il mazzo");
-                                    }
-
-                                    // ha scambiato l'ultimo: la mano e' finita
-                                    stanza.setindiceTurnoGiocatore(0); // nessuno puo' piu' muovere
-                                    // TODO fine mano: scoprire le carte e controllare le vite
+                                if (giocatore.getIndice() == stanza.getIndiceMazziere()) {
+                                    // non faccio il controllo di chi è quello dopo, scambio con il mazzo perforza
+                                    // (anche se ha il cavallo o il re: nessuno gliel'ha chiesto)
+                                    scambiaConMazzo();
+                                    prossimoTurno = 0; // il mazziere e' l'ultimo: la mano e' finita
                                 } else {
-                                    // scambio con il giocatore dopo (indiceProssimo)
-                                    // ogni ramo che finisce lo scambio fa break: esce dal while (non dallo switch)
-                                    while (indiceProssimo != giocatore.getIndice()) {
-                                        Giocatore altro = stanza.getGiocatore(indiceProssimo);
+                                    int indiceProssimo = stanza.prossimoInVita(giocatore.getIndice());
+                                    // non è il mazziere, dobbiamo vedere chi è quello dopo
+                                    boolean scambioFinito = false;
+                                    prossimoTurno = 0; // il compilatore vuole un valore: lo decide ogni ramo
+                                    do {
+                                        if (stanza.getGiocatore(indiceProssimo).getCartaGiocatore().getNumero() == 9) {
+                                            // gli e' stato chiesto lo scambio: la sua carta si scopre e salta il turno
+                                            scopriCarta(stanza.getGiocatore(indiceProssimo));
 
-                                        if (altro.getCartaGiocatore().getNumero() == 9) {
-                                            // il messaggio prima di cambiare indice: il cavallo ce l'ha "altro"
-                                            broadcastMessage("MOSSA-scambio saltato " + altro.getNome() + " aveva il cavallo");
-                                            int dopo = stanza.prossimoInVita(indiceProssimo);
-                                            if (dopo == indiceProssimo) {
-                                                // dopo il cavallo non c'e' nessuno
-                                                // scambio con il mazzo
-                                                break;
+                                            // prima controllo CHI ha il cavallo, poi salto
+                                            if (indiceProssimo == stanza.getIndiceMazziere()) {
+                                                // il cavallo ce l'ha il mazziere
+                                                // scambia con il mazzo
+                                                broadcastMessage("MOSSA-" + stanza.getGiocatore(indiceProssimo).getNome()
+                                                        + " (mazziere) ha il cavallo: " + giocatore.getNome() + " scambia con il mazzo");
+                                                scambiaConMazzo();
+                                                prossimoTurno = 0; // scambio con il mazzo: la mano e' finita
+                                                scambioFinito = true;
+                                            } else {
+                                                // il cavallo ce l'ha un altro: chiedo al giocatore dopo
+                                                broadcastMessage("MOSSA-" + stanza.getGiocatore(indiceProssimo).getNome()
+                                                        + " ha il cavallo: si chiede al giocatore dopo");
+                                                indiceProssimo = stanza.prossimoInVita(indiceProssimo);
                                             }
-                                            indiceProssimo = dopo;
-                                        } else if (altro.getCartaGiocatore().getNumero() == 10) {
-                                            broadcastMessage("MOSSA-scambio respinto, " + altro.getNome() + " ha il re");
-                                            break;
+                                        } else if (stanza.getGiocatore(indiceProssimo).getCartaGiocatore().getNumero() == 10) {
+                                            // re: si scopre, scambio bloccato e salta il turno
+                                            scopriCarta(stanza.getGiocatore(indiceProssimo));
+                                            broadcastMessage("MOSSA-" + stanza.getGiocatore(indiceProssimo).getNome()
+                                                    + " ha il re: scambio bloccato");
+
+                                            if (indiceProssimo == stanza.getIndiceMazziere()) {
+                                                prossimoTurno = 0; // il re ce l'ha il mazziere: la mano e' finita
+                                            } else {
+                                                prossimoTurno = stanza.prossimoInVita(indiceProssimo); // tocca a quello dopo il re
+                                            }
+                                            scambioFinito = true;
                                         } else {
-                                            // qualsiasi altra carta: modifico la carta a tutti e due
-                                            Carta mia = giocatore.getCartaGiocatore();
+                                            // per qualsiasi altra carta va bene, possiamo scambiare
+                                            // carta temporanea e scacmbio carta tra i due giocatori
+                                            Giocatore altro = stanza.getGiocatore(indiceProssimo);
+
+                                            // scambio con la carta d'appoggio: sposto solo i riferimenti
+                                            Carta temp = giocatore.getCartaGiocatore();
                                             giocatore.setCartaGiocatore(altro.getCartaGiocatore());
-                                            altro.setCartaGiocatore(mia);
+                                            altro.setCartaGiocatore(temp);
 
                                             // la nuova carta la vede solo chi ce l'ha: invia, non broadcast
                                             giocatore.invia("CARTA-" + giocatore.getCartaGiocatore().getNumero() + "-"
                                                     + giocatore.getCartaGiocatore().getSeme());
-                                            altro.invia("CARTA-" + mia.getNumero() + "-" + mia.getSeme());
-                                            broadcastMessage("MOSSA-" + giocatore.getNome() + " scambia la carta con " + altro.getNome());
-                                            break;
-                                        }
-                                    }
+                                            altro.invia("CARTA-" + temp.getNumero() + "-" + temp.getSeme());
 
-                                    // in ogni caso (scambio fatto, respinto o saltato) il turno passa al prossimo
-                                    int prossimo = stanza.prossimoInVita(giocatore.getIndice());
-                                    stanza.setindiceTurnoGiocatore(prossimo);
-                                    broadcastMessage("TURNO-" + prossimo);
+                                            // a tutti solo che c'e' stato lo scambio, senza le carte
+                                            broadcastMessage("MOSSA-" + giocatore.getNome() + " scambia la carta con " + altro.getNome());
+
+                                            prossimoTurno = indiceProssimo; // tocca a chi ha subito lo scambio
+                                            scambioFinito = true; // esco dal do-while
+                                        }
+
+                                    } while (!scambioFinito);
                                 }
+
+                                // aggiorno a chi tocca a giocare
+                                passaTurno(prossimoTurno);
 
                             } else {
                                 giocatore.invia("ERRORE-Non e' il tuo turno");
@@ -278,7 +284,6 @@ public class GestioneServerDelClientThread extends Thread {
                             Server.mutexStanze.unlock();
                         }
                         break;
-
 
                     default:
                         // invia() e non writeBytes: al mio client possono scrivere anche gli altri
@@ -304,8 +309,102 @@ public class GestioneServerDelClientThread extends Thread {
 
     }
 
-    private void iniziaMano(){
-        
+    // inizio di una mano: mazziere, carte a tutti, MANO in broadcast, primo turno
+    // ATTENZIONE: chiamarlo solo quando si ha gia' il lock di Server.mutexStanze
+    private void iniziaMano() {
+        // 1) mazziere: alla prima mano e' il numero 1 (impostato nel costruttore di Stanza)
+        // dalla seconda mano in poi passa al prossimo in vita (prossimoInVita salta gli eliminati)
+        if (stanza.getNumeroMano() > 1) {
+            stanza.setIndiceMazziere(stanza.prossimoInVita(stanza.getIndiceMazziere()));
+        }
+
+        // 2) se le carte rimaste sono poche ricostruisco il mazzo
+        stanza.preparaMazzo();
+
+        // 3) una carta a ogni giocatore in vita, presa con pescaCarta (la toglie dal mazzo)
+        // e intanto preparo le vite: vite1;vite2;... nell'ordine dei giocatori (0 = eliminato)
+        String vite = "";
+        for (Giocatore g : stanza.getGiocatoriStanza()) {
+            vite += g.getVite() + ";";
+            if (!g.isEliminato()) {
+                g.setCartaGiocatore(stanza.pescaCarta());
+            } else {
+                g.setCartaGiocatore(null); // l'eliminato non ha carta
+            }
+        }
+
+        // 4) a tutti: MANO-numeroMano-indiceMazziere-vite1;vite2;...
+        broadcastMessage("MANO-" + stanza.getNumeroMano() + "-" + stanza.getIndiceMazziere() + "-" + vite);
+
+        // 5) a ognuno la sua carta: invia, non broadcast (la vede solo lui)
+        for (Giocatore g : stanza.getGiocatoriStanza()) {
+            if (!g.isEliminato()) {
+                Carta c = g.getCartaGiocatore();
+                g.invia("CARTA-" + c.getNumero() + "-" + c.getSeme());
+            }
+        }
+
+        // 6) comincia il primo in vita dopo il mazziere (il mazziere gioca per ultimo)
+        passaTurno(stanza.prossimoInVita(stanza.getIndiceMazziere()));
+    }
+
+    // passa il turno al giocatore con questo indice
+    // 0 = la mano e' finita: nessuno puo' piu' muovere
+    // ATTENZIONE: chiamarlo solo quando si ha gia' il lock di Server.mutexStanze
+    private void passaTurno(int indice) {
+        stanza.setindiceTurnoGiocatore(indice);
+        if (indice == 0) {
+            // mano finita: tutti scoprono le carte
+            // MANO FINITA-numero,seme;numero,seme;... nell'ordine dei giocatori (x = eliminato)
+            String carte = "";
+            for (Giocatore g : stanza.getGiocatoriStanza()) {
+                if (g.isEliminato()) {
+                    carte += "x;";
+                } else {
+                    carte += g.getCartaGiocatore().getNumero() + "," + g.getCartaGiocatore().getSeme() + ";";
+                }
+            }
+            broadcastMessage("MANO FINITA-" + carte);
+
+            // TODO fine mano: controllare chi perde la vita
+        } else {
+            broadcastMessage("TURNO-" + indice);
+        }
+    }
+
+    // la carta di g la vedono tutti: SCOPERTA-indice-numero-seme
+    // si usa quando a g viene chiesto lo scambio e ha il cavallo o il re
+    private void scopriCarta(Giocatore g) {
+        Carta c = g.getCartaGiocatore();
+        broadcastMessage("SCOPERTA-" + g.getIndice() + "-" + c.getNumero() + "-" + c.getSeme());
+    }
+
+    // il giocatore di questo thread butta la sua carta e prende la prima del mazzo
+    // - se esce il cavallo (9) si scarta e si pesca ancora
+    // - se esce il re (10) lo scambio e' respinto: il giocatore tiene la sua carta
+    // fa SOLO lo scambio: il passaggio di turno o la fine mano li decide chi lo chiama
+    // il mazzo non puo' essere vuoto: lo controlla preparaMazzo() prima della mano
+    // ATTENZIONE: chiamarlo solo quando si ha gia' il lock di Server.mutexStanze
+    private void scambiaConMazzo() {
+        Carta nuova = stanza.pescaCarta(); // pescaCarta la toglie dal mazzo
+
+        // cavallo: scartato (e' gia' fuori dal mazzo), si pesca ancora
+        while (nuova.getNumero() == 9) {
+            broadcastMessage("MOSSA-dal mazzo e' uscito un cavallo: si pesca ancora");
+            nuova = stanza.pescaCarta();
+        }
+
+        if (nuova.getNumero() == 10) {
+            // re: scambio respinto, niente set e niente CARTA (la carta resta quella di prima)
+            broadcastMessage("MOSSA-dal mazzo e' uscito il re: scambio respinto, " + giocatore.getNome()
+                    + " tiene la sua carta");
+        } else {
+            giocatore.setCartaGiocatore(nuova);
+
+            // la nuova carta la vede solo lui: invia, non broadcast
+            giocatore.invia("CARTA-" + nuova.getNumero() + "-" + nuova.getSeme());
+            broadcastMessage("MOSSA-" + giocatore.getNome() + " scambia con il mazzo");
+        }
     }
 
     // manda un messaggio a tutti i giocatori della stanza ma devo escludere, per la
