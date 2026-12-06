@@ -2,6 +2,7 @@ import java.io.BufferedReader;
 import java.io.DataOutputStream;
 import java.io.InputStreamReader;
 import java.net.Socket;
+import java.util.ArrayList;
 
 public class GestioneServerDelClientThread extends Thread {
     Socket miosocket; // questo è il socket del client appena connesso
@@ -366,10 +367,168 @@ public class GestioneServerDelClientThread extends Thread {
             }
             broadcastMessage("MANO FINITA-" + carte);
 
-            // TODO fine mano: controllare chi perde la vita
+            // IDEATORE: chi ce l'ha a fine mano vince la partita (prima delle vite)
+            for (Giocatore g : stanza.getGiocatoriStanza()) {
+                if (!g.isEliminato() && g.getCartaGiocatore().getSeme().equals("ideatore")) {
+                    finePartita(g.getNome() + " ha la carta ideatore e vince la partita");
+                    return; // partita finita: niente controllo vite e niente mano successiva
+                }
+            }
+
+            // chi perde (o guadagna) le vite
+            controllaVite();
+
+            // fine partita: conto quanti giocatori sono ancora in vita
+            int giocatoriInVita = 0;
+            String nomeUltimo = ""; // se ne resta uno solo, e' lui il vincitore
+            for (Giocatore g : stanza.getGiocatoriStanza()) {
+                if (!g.isEliminato()) {
+                    giocatoriInVita++;
+                    nomeUltimo = g.getNome();
+                }
+            }
+
+            if (giocatoriInVita == 1) {
+                // ne resta uno: ha vinto
+                finePartita(nomeUltimo + " vince la partita");
+            } else if (giocatoriInVita == 0) {
+                // sono stati eliminati tutti nella stessa mano: pareggio
+                finePartita("nessun giocatore in vita, pareggio");
+            } else {
+                // piu' di uno in vita: si rigioca con una nuova mano
+                stanza.setNumeroMano(stanza.getNumeroMano() + 1); // prima il numero, poi iniziaMano sposta il mazziere
+                iniziaMano();
+            }
         } else {
-            broadcastMessage("TURNO-" + indice);
+            // TURNO-indice-secondiAzione: a chi tocca e quanti secondi ha per muovere
+            broadcastMessage("TURNO-" + indice + "-" + stanza.getSecondiAzione());
         }
+    }
+
+    // la partita e' finita (ideatore, un vincitore o pareggio)
+    // manda FINE PARTITA-messaggio a tutti, ferma la partita e toglie la stanza dalla lista
+    // ATTENZIONE: chiamarlo solo quando si ha gia' il lock di Server.mutexStanze
+    private void finePartita(String messaggio) {
+        broadcastMessage("FINE PARTITA-" + messaggio);
+
+        stanza.setIsPLaying(false);
+        stanza.setindiceTurnoGiocatore(0); // nessuno puo' piu' muovere
+
+        // tolgo la stanza: nessuno ci puo' piu' entrare e il pin torna libero
+        Server.stanze.remove(stanza);
+    }
+
+    // fine mano: decide chi perde le vite. le regole si SOMMANO:
+    // - regola 4: per ogni numero con 4 carte uguali perdono tutti tranne quei quattro
+    // - regola 3: per ogni numero con 3 carte uguali perde il mazziere a prescindere
+    // - regola 1: un solo giocatore con la carta piu' bassa -> perde lui
+    // - regola 2: due giocatori con la carta piu' bassa -> perde chi ha la carta piu' alta
+    // - speciali: non hanno numero, cocacolafake -1 vita, porchetta +1 vita
+    // ATTENZIONE: chiamarlo solo quando si ha gia' il lock di Server.mutexStanze
+    private void controllaVite() {
+        // 1) carte.get(n) = indici dei giocatori in vita che hanno il numero n
+        // posizione 0 = carte speciali, posizioni 1..10 = carte normali
+        ArrayList<ArrayList<Integer>> carte = new ArrayList<>();
+        for (int n = 0; n <= 10; n++) {
+            carte.add(new ArrayList<Integer>());
+        }
+        for (Giocatore g : stanza.getGiocatoriStanza()) {
+            if (!g.isEliminato()) {
+                carte.get(g.getCartaGiocatore().getNumero()).add(g.getIndice());
+            }
+        }
+
+        // vite da togliere a ogni giocatore (posizione = indice, la 0 non si usa)
+        // prima le conto tutte, poi le tolgo insieme alla fine
+        int[] daTogliere = new int[stanza.getGiocatoriStanza().size() + 1];
+
+        // 2) regole 3 e 4: per OGNI numero, non solo il primo trovato
+        for (int n = 1; n <= 10; n++) {
+            if (carte.get(n).size() == 4) {
+                // regola 4: perdono tutti quelli con una carta normale diversa da n
+                for (int altro = 1; altro <= 10; altro++) {
+                    if (altro != n) {
+                        for (int indice : carte.get(altro)) {
+                            daTogliere[indice]++;
+                        }
+                    }
+                }
+                broadcastMessage("MOSSA-quattro carte uguali (" + n + "): perdono tutti gli altri");
+            } else if (carte.get(n).size() == 3) {
+                // regola 3: perde il mazziere a prescindere
+                daTogliere[stanza.getIndiceMazziere()]++;
+                broadcastMessage("MOSSA-tre carte uguali (" + n + "): perde il mazziere");
+            }
+        }
+
+        // 3) regole 1 e 2: solo sul gruppo della carta piu' bassa (si parte da 1: lo 0 sono le speciali)
+        int piuBassa = 0; // 0 = nessuno ha carte normali (tutte speciali)
+        for (int n = 1; n <= 10 && piuBassa == 0; n++) {
+            if (carte.get(n).size() > 0) {
+                piuBassa = n;
+            }
+        }
+
+        if (piuBassa != 0) {
+            if (carte.get(piuBassa).size() == 1) {
+                // regola 1: perde chi ha la carta piu' bassa
+                for (int indice : carte.get(piuBassa)) {
+                    daTogliere[indice]++;
+                }
+                broadcastMessage("MOSSA-carta piu' bassa (" + piuBassa + "): perde chi ce l'ha");
+            } else if (carte.get(piuBassa).size() == 2) {
+                // regola 2: perde chi ha la carta piu' alta
+                int piuAlta = 0;
+                for (int n = 10; n >= 1; n--) {
+                    if (carte.get(n).size() > 0) {
+                        piuAlta = n;
+                        break; // trovata la piu' alta: esco dal for
+                    }
+                }
+                for (int indice : carte.get(piuAlta)) {
+                    daTogliere[indice]++;
+                }
+                broadcastMessage("MOSSA-due carte piu' basse (" + piuBassa + "): perde chi ha la piu' alta (" + piuAlta + ")");
+            }
+            // 3 o 4 carte piu' basse uguali: gia' gestite al punto 2
+        }
+
+        // 4) speciali
+        for (int indice : carte.get(0)) {
+            String seme = stanza.getGiocatore(indice).getCartaGiocatore().getSeme();
+            if (seme.equals("cocacolafake")) {
+                daTogliere[indice]++;
+            } else if (seme.equals("porchetta")) {
+                daTogliere[indice]--; // guadagna una vita
+            }
+        }
+
+        // 5) applico le vite e dico a tutti cosa e' successo
+        String viteGicatori = "";
+        for (Giocatore g : stanza.getGiocatoriStanza()) {
+            int togliere = daTogliere[g.getIndice()];
+            if (g.isEliminato() || togliere == 0) {
+                viteGicatori += g.getVite() + ";";
+                continue;
+            }
+
+            // esempio --1 = +1
+            int nuoveVite = g.getVite() - togliere;
+            if (nuoveVite > stanza.getViteIniziali()) {
+                nuoveVite = stanza.getViteIniziali();
+            }
+
+            if (nuoveVite <= 0) {
+                nuoveVite = 0;
+                g.setEliminato(true);
+                broadcastMessage("MOSSA-" + g.getNome() + " e' eliminato");
+            }
+            g.setVite(nuoveVite);
+
+            viteGicatori += nuoveVite + ";";
+        }
+
+        broadcastMessage("FINE MANO-" + viteGicatori);
     }
 
     // la carta di g la vedono tutti: SCOPERTA-indice-numero-seme
@@ -432,19 +591,20 @@ public class GestioneServerDelClientThread extends Thread {
         return null;
     }
 
-    // CREA-Nome-Pin-MaxGiocatori-Vite-SecondiAzione-SecondiKick
+    // CREA-Nome-Pin-MaxGiocatori-Vite-SecondiAzione
+    // (prima c'era anche -SecondiKick: tolto per ora, quindi le parti sono 6 e non 7)
     private String creaStanza(String[] parti) {
-        if (parti.length != 7) {
+        if (parti.length != 6) {
             return "ERRORE-Formato CREA non valido";
         }
         String nome = parti[1];
-        int pin, maxGiocatori, vite, secondiAzione, secondiKick;
+        int pin, maxGiocatori, vite, secondiAzione /* , secondiKick */;
         try {
             pin = Integer.parseInt(parti[2]);
             maxGiocatori = Integer.parseInt(parti[3]);
             vite = Integer.parseInt(parti[4]);
             secondiAzione = Integer.parseInt(parti[5]);
-            secondiKick = Integer.parseInt(parti[6]);
+            // secondiKick = Integer.parseInt(parti[6]);
         } catch (NumberFormatException e) {
             return "ERRORE-Pin giocatori vite e secondi devono essere numeri";
         }
@@ -455,7 +615,7 @@ public class GestioneServerDelClientThread extends Thread {
                 return "ERRORE-Esiste gia una stanza con questo pin";
             }
             // attenzione all'ordine: il costruttore vuole (pin, vite, maxGiocatori, ...)
-            Stanza nuova = new Stanza(pin, vite, maxGiocatori, secondiAzione, secondiKick);
+            Stanza nuova = new Stanza(pin, vite, maxGiocatori, secondiAzione /* , secondiKick */);
             // il creatore e' il primo giocatore, la carta arriva quando si distribuisce
             Giocatore creatore = new Giocatore(nome, 1, vite, outVersoClient, null);
             nuova.getGiocatoriStanza().add(creatore);

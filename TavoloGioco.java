@@ -9,7 +9,9 @@ import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
+import javax.swing.JTextArea;
 
 public class TavoloGioco {
 	Client client;
@@ -31,6 +33,12 @@ public class TavoloGioco {
 	// ###### GIOCATORI ######
 	// tutti i giocatori in ordine di gioco (indice 1 = primo della lista)
 	ArrayList<GiocatoreClient> giocatori;
+
+	// ###### CRONACA ######
+	// tutte le righe arrivate con MOSSA, in ordine (ArrayList perche' cresce a ogni mossa)
+	ArrayList<String> cronaca = new ArrayList<>();
+	// dove si vede la cronaca nel pannello di destra (si aggiorna in aggiornaCronaca)
+	JTextArea areaCronaca;
 	// io: e' lo STESSO oggetto che sta nella lista, non una copia.
 	// se cambio le vite da qui cambiano anche nella lista e viceversa
 	GiocatoreClient giocatoreClient;
@@ -38,9 +46,21 @@ public class TavoloGioco {
 	// ###### COMPONENTI DA AGGIORNARE DURANTE LA PARTITA ######
 	// attributi (non variabili locali) cosi' si potranno cambiare quando arrivano i
 	// messaggi del server
-	JLabel labelPin, labelGiocatori, labelMano, labelMazziere;
+	JLabel labelPin, labelGiocatori, labelMano, labelMazziere, labelTurno;
 	JLabel labelCartaPlayer, labelNomePlayer, labelVitePlayer;
 	JButton btnTieni, btnScambio;
+	// paginazione: i posti sono 8, con piu' giocatori si scorre di 8 in 8
+	JButton btnPaginaPrecedente, btnPaginaSuccessiva;
+	int postiPerPagina = 8;
+	// pagina mostrata: 0 = giocatori 1..8, 1 = giocatori 9..16, ...
+	int paginaCorrente = 0;
+
+	// label degli 8 POSTI del tavolo (posizione 0..7 = posto 1..8), non dei giocatori:
+	// lo stesso posto mostra giocatori diversi a seconda della pagina
+	// le creo in creaGiocatori() e le riempie aggiornaPosti() con setText / setIcon
+	JLabel[] labelNomePosti;
+	JLabel[] labelVitePosti;
+	JLabel[] labelCartaPosti;
 
 	// nomeGiocatore = il mio nome (nomeInviato del Client)
 	// giocatoriPresentiStanza = p[1].split(";") del messaggio PARTITA AVVIATA
@@ -65,6 +85,11 @@ public class TavoloGioco {
 			}
 		}
 
+		// creo array per ui: uno per POSTO (sempre 8), non per giocatore
+		labelNomePosti = new JLabel[postiPerPagina];
+		labelVitePosti = new JLabel[postiPerPagina];
+		labelCartaPosti = new JLabel[postiPerPagina];
+
 		// alla prima mano il mazziere e' il giocatore con indice 1 (posizione 0)
 		this.nomeMazziere = giocatori.get(0).getNome();
 
@@ -85,9 +110,25 @@ public class TavoloGioco {
 		rightPanel = new JPanel();
 		rightPanel.setLayout(null);
 
+		JLabel labelCronaca = new JLabel("Cronaca");
+		labelCronaca.setFont(new Font("Arial", Font.BOLD, 20));
+		labelCronaca.setBounds(15, 10, 350, 30);
+		rightPanel.add(labelCronaca);
+
+		// area di testo solo da leggere, dentro uno scroll per quando le righe sono tante
+		areaCronaca = new JTextArea();
+		areaCronaca.setEditable(false);
+		areaCronaca.setLineWrap(true); // le righe lunghe vanno a capo
+		areaCronaca.setWrapStyleWord(true); // a capo tra le parole, non a meta'
+		areaCronaca.setFont(new Font("Arial", Font.PLAIN, 14));
+		JScrollPane scrollCronaca = new JScrollPane(areaCronaca);
+		scrollCronaca.setBounds(15, 50, 350, 640);
+		rightPanel.add(scrollCronaca);
+
 		creaInfoPartita();
 		creaGiocatori();
 		creaParteGiocatore();
+		creaBottoniPagina(); // in alto a destra nel leftPanel, sopra i posti
 
 		// ###### SPLIT PANE: TAVOLO A SINISTRA, CRONACA A DESTRA ######
 		splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftPanel, rightPanel);
@@ -95,6 +136,10 @@ public class TavoloGioco {
 		splitPane.setDividerSize(3);
 
 		finestra.add(splitPane);
+
+		// riempio i posti (pagina 0) adesso che esistono tutte le label e i bottoni
+		aggiornaPosti();
+
 		finestra.setVisible(true);
 	}
 
@@ -123,6 +168,13 @@ public class TavoloGioco {
 		labelMazziere.setForeground(Color.BLACK);
 		labelMazziere.setBounds(510, 10, 220, 30);
 		leftPanel.add(labelMazziere);
+
+		// di chi e' il turno e quanti secondi ha (si riempie con TURNO)
+		labelTurno = new JLabel("");
+		labelTurno.setFont(new Font("Arial", Font.BOLD, 18));
+		labelTurno.setForeground(Color.BLACK);
+		labelTurno.setBounds(740, 10, 245, 30); // finisce prima dei bottoni < > della paginazione
+		leftPanel.add(labelTurno);
 	}
 
 	// due file da quattro rettangoli tra le scritte in alto e il pannello del giocatore
@@ -130,7 +182,7 @@ public class TavoloGioco {
 		int larghezza = 255; // (1080 - 3 spazi da 20) / 4
 		int altezza = 210;
 		int spazio = 20; // spazio tra un rettangolo e l'altro
-		int indiceGiocatoriPresenti = 0; // conta i rettangoli creati: 0..3 prima fila, 4..7 seconda fila
+		int indicePosto = 0; // conta i rettangoli creati: 0..3 prima fila, 4..7 seconda fila
 
 		for (int riga = 0; riga < 2; riga++) {
 			for (int colonna = 0; colonna < 4; colonna++) {
@@ -143,43 +195,79 @@ public class TavoloGioco {
 				posto.setBounds(x, y, larghezza, altezza);
 				leftPanel.add(posto);
 
-				// se c'e' un giocatore per questo posto scrivo i suoi dati,
-				// altrimenti il rettangolo resta vuoto (es. 3 giocatori -> 5 posti vuoti)
-				if (indiceGiocatoriPresenti < giocatori.size()) {
-					GiocatoreClient g = giocatori.get(indiceGiocatoriPresenti);
+				// creo SEMPRE le 3 label di ogni posto, vuote:
+				// chi ci sta seduto (e i suoi dati) lo decide aggiornaPosti() in base alla pagina
 
-					// nome in alto a sinistra
-					JLabel labelNome = new JLabel(g.getNome());
-					labelNome.setFont(new Font("Arial", Font.BOLD, 18));
-					labelNome.setForeground(Color.WHITE);
-					labelNome.setBounds(10, 8, 150, 25);
-					posto.add(labelNome);
+				// nome in alto a sinistra
+				JLabel labelNome = new JLabel("");
+				labelNome.setFont(new Font("Arial", Font.BOLD, 18));
+				labelNome.setForeground(Color.WHITE);
+				labelNome.setBounds(10, 8, 150, 25);
+				posto.add(labelNome);
+				labelNomePosti[indicePosto] = labelNome; // la salvo per aggiornarla dopo
 
-					// vite affianco al nome
-					JLabel labelVite = new JLabel(scriviVite(g.getVite()));
-					labelVite.setFont(new Font("Arial", Font.BOLD, 16));
-					labelVite.setForeground(Color.ORANGE);
-					labelVite.setBounds(165, 8, 85, 25);
-					posto.add(labelVite);
+				// vite affianco al nome
+				JLabel labelVite = new JLabel("");
+				labelVite.setFont(new Font("Arial", Font.BOLD, 16));
+				labelVite.setForeground(Color.ORANGE);
+				labelVite.setBounds(165, 8, 85, 25);
+				posto.add(labelVite);
+				labelVitePosti[indicePosto] = labelVite; // la salvo per aggiornarla dopo
 
-					// carta sotto, al centro: dorso se e' coperta (null), altrimenti la carta vera
-					String percorsoCarta;
-					if (g.getCarta() == null) {
-						percorsoCarta = "image/Dorso.png";
-					} else {
-						percorsoCarta = g.getCarta().getPercorsoImmagineCarta();
-					}
-					JLabel labelCarta = new JLabel(caricaImmagine(percorsoCarta, 90, 152));
-					labelCarta.setBounds((larghezza - 90) / 2, 45, 90, 152);
-					posto.add(labelCarta);
-				}
+				// carta sotto, al centro
+				JLabel labelCarta = new JLabel();
+				labelCarta.setBounds((larghezza - 90) / 2, 45, 90, 152);
+				posto.add(labelCarta);
+				labelCartaPosti[indicePosto] = labelCarta; // la salvo per aggiornarla dopo
 
-				indiceGiocatoriPresenti++; // un rettangolo in piu' a ogni iterazione
+				indicePosto++; // un rettangolo in piu' a ogni iterazione
 			}
 		}
 	}
 
+	// quante pagine servono: divisione arrotondata per eccesso
+	// es. 8 giocatori -> 1 pagina, 9 -> 2, 17 -> 3
+	public int numeroPagine() {
+		return (giocatori.size() + postiPerPagina - 1) / postiPerPagina;
+	}
+
 	// parte del giocatore: la mia carta, nome, vite e bottoni (playerPanel in basso nel leftPanel)
+	// bottoni < e > per la paginazione (in alto a destra, sopra i posti dei giocatori)
+	// servono per guardare le altre pagine: al turno dopo la pagina torna su chi deve giocare
+	public void creaBottoniPagina() {
+		btnPaginaPrecedente = new JButton("<");
+		btnPaginaPrecedente.setFont(new Font("Arial", Font.BOLD, 16));
+		btnPaginaPrecedente.setBounds(990, 12, 50, 30);
+		btnPaginaPrecedente.setBackground(Color.WHITE);
+		btnPaginaPrecedente.addActionListener(new ActionListener() {
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				// pagina precedente (giocatori 8 prima), se non sono gia' alla prima
+				if (paginaCorrente > 0) {
+					paginaCorrente--;
+					aggiornaPosti();
+				}
+			}
+		});
+		leftPanel.add(btnPaginaPrecedente);
+
+		btnPaginaSuccessiva = new JButton(">");
+		btnPaginaSuccessiva.setFont(new Font("Arial", Font.BOLD, 16));
+		btnPaginaSuccessiva.setBounds(1045, 12, 50, 30);
+		btnPaginaSuccessiva.setBackground(Color.WHITE);
+		btnPaginaSuccessiva.addActionListener(new ActionListener() {
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				// pagina successiva (giocatori 8 dopo), se non sono gia' all'ultima
+				if (paginaCorrente < numeroPagine() - 1) {
+					paginaCorrente++;
+					aggiornaPosti();
+				}
+			}
+		});
+		leftPanel.add(btnPaginaSuccessiva);
+	}
+
 	public void creaParteGiocatore() {
 		playerPanel = new JPanel();
 		playerPanel.setLayout(null);
@@ -217,8 +305,13 @@ public class TavoloGioco {
 		btnTieni.addActionListener(new ActionListener() {
 			@Override
 			public void actionPerformed(ActionEvent e) {
-				// qui poi si manda il messaggio al server
-				System.out.println("Tieni la carta");
+				// spengo subito i bottoni: cosi' non si puo' premere due volte
+				// (si riaccendono solo con il prossimo TURNO che tocca a me)
+				btnTieni.setEnabled(false);
+				btnScambio.setEnabled(false);
+
+				// mando la mossa al server tramite il client (il socket sta solo li')
+				client.inviaMossa("TIENI");
 			}
 		});
 		playerPanel.add(btnTieni);
@@ -230,11 +323,223 @@ public class TavoloGioco {
 		btnScambio.addActionListener(new ActionListener() {
 			@Override
 			public void actionPerformed(ActionEvent e) {
-				// qui poi si manda il messaggio al server
-				System.out.println("Chiedi lo scambio");
+				// spengo subito i bottoni: cosi' non si puo' premere due volte
+				// (si riaccendono solo con il prossimo TURNO che tocca a me)
+				btnTieni.setEnabled(false);
+				btnScambio.setEnabled(false);
+
+				// mando la mossa al server tramite il client (il socket sta solo li')
+				client.inviaMossa("SCAMBIA");
 			}
 		});
 		playerPanel.add(btnScambio);
+	}
+
+	// ###### MESSAGGI DEL SERVER ######
+
+	// MANO-numeroMano-indiceMazziere-vite1;vite2;...
+	// stringNumeroMano = p[1], stringIndiceMazziere = p[2], vite = p[3].split(";")
+	// nuova mano: aggiorna mano e mazziere in alto, vite di tutti, carte tutte coperte
+	public void nuovaMano(String stringNumeroMano, String stringIndiceMazziere, String[] vite) {
+		// numero della mano in alto
+		numeroMano = Integer.parseInt(stringNumeroMano);
+		labelMano.setText("Mano n. " + numeroMano);
+
+		// mazziere in alto (gli indici partono da 1, la lista da 0)
+		int indiceMazziere = Integer.parseInt(stringIndiceMazziere);
+		nomeMazziere = giocatori.get(indiceMazziere - 1).getNome();
+		labelMazziere.setText("Mazziere: " + nomeMazziere);
+
+		// vite di ogni giocatore nello stesso ordine dell'ArrayList (0 = eliminato)
+		for (int i = 0; i < giocatori.size(); i++) {
+			GiocatoreClient g = giocatori.get(i);
+			int viteGiocatore = Integer.parseInt(vite[i]);
+			g.setVite(viteGiocatore);
+			g.setEliminato(viteGiocatore == 0);
+			g.setCarta(null); // nuova mano: tutte coperte, la mia arriva subito dopo con CARTA
+		}
+
+		// ridisegno vite e carte sul tavolo
+		aggiornaPosti();
+
+		// i bottoni si attivano solo quando arriva TURNO con il mio indice
+		btnTieni.setEnabled(false);
+		btnScambio.setEnabled(false);
+	}
+
+	// PER IL GIOCATORE CHE STA GIOCANDO !!!!
+	// CARTA-numero-seme (arriva solo a me)
+	// stringNumero = p[1], seme = p[2] (le speciali hanno numero 0)
+	// la mia nuova carta: la metto al mio posto nella lista (trovato con il mio indice)
+	public void nuovaCarta(String stringNumero, String seme) {
+		// e' una mostraCarta con il mio indice
+		// (il mio oggetto e' lo stesso di giocatoreClient, quindi cambia anche la mia parte in basso)
+		mostraCarta(String.valueOf(giocatoreClient.getIndice()), stringNumero, seme);
+	}
+
+	// SCOPERTA-indice-numero-seme (a tutti)
+	// stringIndice = p[1], stringNumero = p[2], seme = p[3]
+	// a chi ha il cavallo o il re hanno chiesto lo scambio: la sua carta si gira per tutti
+	public void cartaScoperta(String stringIndice, String stringNumero, String seme) {
+		mostraCarta(stringIndice, stringNumero, seme);
+	}
+
+	// MANO FINITA-numero,seme;numero,seme;... (a tutti)
+	// carte = p[1].split(";") -> una carta per ogni giocatore, nell'ordine della lista (x = eliminato)
+	// fine mano: tutte le carte si scoprono
+	public void manoFinita(String[] carte) {
+		for (int i = 0; i < carte.length; i++) {
+			// x = giocatore eliminato: non ha carta, salto
+			if (carte[i].equals("x")) {
+				continue;
+			}
+
+			// "5,Coppe" -> numero 5, seme Coppe
+			String[] carta = carte[i].split(",");
+			giocatori.get(i).setCarta(new Carta(Integer.parseInt(carta[0]), carta[1]));
+		}
+
+		// ridisegno una volta sola alla fine (non per ogni carta)
+		aggiornaPosti();
+
+		// la mano e' finita: nessuno puo' muovere
+		labelTurno.setText("Mano finita");
+		btnTieni.setEnabled(false);
+		btnScambio.setEnabled(false);
+	}
+
+	// FINE MANO-vite1;vite2;... (a tutti)
+	// vite = p[1].split(";") -> le vite di ogni giocatore dopo il controllo di fine mano (0 = eliminato)
+	// le carte NON si toccano: restano scoperte come le ha messe MANO FINITA
+	public void fineMano(String[] vite) {
+		for (int i = 0; i < giocatori.size(); i++) {
+			GiocatoreClient g = giocatori.get(i);
+			int viteGiocatore = Integer.parseInt(vite[i]);
+			g.setVite(viteGiocatore);
+			g.setEliminato(viteGiocatore == 0);
+		}
+
+		// ridisegno: pallini aggiornati, chi e' arrivato a 0 diventa grigio
+		aggiornaPosti();
+	}
+
+	// MOSSA-testo (a tutti)
+	// testo = p[1], es. "Mario scambia la carta con Luigi"
+	// aggiunge la riga alla cronaca e la ridisegna
+	public void aggiungiCronaca(String testo) {
+		cronaca.add(testo);
+		aggiornaCronaca();
+	}
+
+	// mette la carta al giocatore con quell'indice e la mostra sul tavolo
+	// la usano CARTA (il mio indice), SCOPERTA (l'indice del messaggio) e poi MANO FINITA
+	public void mostraCarta(String stringIndice, String stringNumero, String seme) {
+		int indice = Integer.parseInt(stringIndice);
+		Carta carta = new Carta(Integer.parseInt(stringNumero), seme);
+
+		// indice da 1, lista da 0
+		giocatori.get(indice - 1).setCarta(carta);
+
+		// ridisegno: la carta si vede nel posto di quel giocatore
+		aggiornaPosti();
+	}
+
+	// TURNO-indice-secondiAzione (a tutti)
+	// stringIndice = p[1], stringSecondi = p[2]
+	// scrive in alto a chi tocca e quanti secondi ha; se tocca a me attiva i bottoni
+	public void nuovoTurno(String stringIndice, String stringSecondi) {
+		int indiceTurno = Integer.parseInt(stringIndice);
+		int secondi = Integer.parseInt(stringSecondi);
+
+		// chi deve muovere (indice da 1, lista da 0)
+		String nomeTurno = giocatori.get(indiceTurno - 1).getNome();
+
+		// tocca a me se l'indice e' il mio (e non sono eliminato)
+		boolean tocaAMe = indiceTurno == giocatoreClient.getIndice() && !giocatoreClient.isEliminato();
+
+		if (tocaAMe) {
+			labelTurno.setText("Tocca a te! (" + secondi + " secondi)");
+		} else {
+			labelTurno.setText("Turno di " + nomeTurno + " (" + secondi + " secondi)");
+		}
+
+		// i bottoni si possono premere solo nel mio turno
+		btnTieni.setEnabled(tocaAMe);
+		btnScambio.setEnabled(tocaAMe);
+
+		// la pagina segue il turno: mostro la pagina di chi deve muovere
+		// divisione intera: indici 1..8 -> pagina 0, 9..16 -> pagina 1, ...
+		paginaCorrente = (indiceTurno - 1) / postiPerPagina;
+		aggiornaPosti();
+	}
+
+	// ###### AGGIORNAMENTO GRAFICA ######
+
+	// legge l'ArrayList dei giocatori e aggiorna vite e carte sul tavolo
+	// si chiama dopo aver cambiato i dati (nuova mano, carta scoperta, fine mano, vite)
+	// non crea niente: cambia solo testo e immagine delle label salvate in creaGiocatori()
+	public void aggiornaPosti() {
+		// ciclo sui POSTI (0..7): ogni posto mostra il giocatore della pagina corrente
+		for (int p = 0; p < postiPerPagina; p++) {
+			// giocatore seduto in questo posto: pagina 0 -> 0..7, pagina 1 -> 8..15, ...
+			int i = paginaCorrente * postiPerPagina + p;
+
+			if (i >= giocatori.size()) {
+				// nessun giocatore per questo posto: rettangolo vuoto
+				labelNomePosti[p].setText("");
+				labelVitePosti[p].setText("");
+				labelCartaPosti[p].setIcon(null);
+				continue;
+			}
+
+			GiocatoreClient g = giocatori.get(i);
+			// il nome va aggiornato: cambiando pagina cambia chi e' seduto qui
+			labelNomePosti[p].setText(g.getNome());
+			labelVitePosti[p].setText(scriviVite(g.getVite()));
+
+			if (g.isEliminato()) {
+				// eliminato: niente carta e nome grigio
+				labelCartaPosti[p].setIcon(null);
+				labelNomePosti[p].setForeground(Color.GRAY);
+			} else {
+				// vivo: nome bianco (il posto prima poteva essere di un eliminato grigio)
+				labelNomePosti[p].setForeground(Color.WHITE);
+				if (g.getCarta() == null) {
+					// carta coperta: dorso
+					labelCartaPosti[p].setIcon(caricaImmagine("image/Dorso.png", 90, 152));
+				} else {
+					// carta scoperta
+					labelCartaPosti[p].setIcon(caricaImmagine(g.getCarta().getPercorsoImmagineCarta(), 90, 152));
+				}
+			}
+		}
+
+		// bottoni della paginazione: < spento sulla prima pagina, > spento sull'ultima
+		// (con 8 giocatori o meno c'e' una pagina sola: spenti tutti e due)
+		btnPaginaPrecedente.setEnabled(paginaCorrente > 0);
+		btnPaginaSuccessiva.setEnabled(paginaCorrente < numeroPagine() - 1);
+
+		// la mia parte in basso: vite e carta
+		labelVitePlayer.setText("Vite: " + scriviVite(giocatoreClient.getVite()));
+		if (giocatoreClient.isEliminato()) {
+			labelCartaPlayer.setIcon(null);
+		} else if (giocatoreClient.getCarta() == null) {
+			labelCartaPlayer.setIcon(caricaImmagine("image/Dorso.png", 90, 152));
+		} else {
+			labelCartaPlayer.setIcon(caricaImmagine(giocatoreClient.getCarta().getPercorsoImmagineCarta(), 90, 152));
+		}
+	}
+
+	// legge l'ArrayList della cronaca e la scrive nell'area di testo, una riga per mossa
+	public void aggiornaCronaca() {
+		String testo = "";
+		for (String riga : cronaca) {
+			testo += "- " + riga + "\n";
+		}
+		areaCronaca.setText(testo);
+
+		// sposto il cursore in fondo: cosi' si vede sempre l'ultima mossa
+		areaCronaca.setCaretPosition(testo.length());
 	}
 
 	// ###### METODI DI AUSILIO ######

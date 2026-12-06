@@ -6,7 +6,7 @@ public class Stanza {
     private int viteIniziali; // 1..5
     private int maxGiocatori; // 2..30
     private int secondiAzione; // timer per la mossa
-    private int secondiKick; // time-out di espulsione
+    // private int secondiKick; // time-out di espulsione (TOLTO per ora: si usa solo il timer azione)
 
     private int indiceMazziere; // Lo inizializziamo a 1
     private boolean isPlaying; // true se hanno iniziato a giocare
@@ -18,12 +18,13 @@ public class Stanza {
     private ArrayList<Carta> mazzo;
 
     // dati scelti dal primo giocatore quando crea la stanza
-    public Stanza(int pin, int viteIniziali, int maxGiocatori, int secondiAzione, int secondiKick) {
+    // (secondiKick tolto per ora dai parametri)
+    public Stanza(int pin, int viteIniziali, int maxGiocatori, int secondiAzione /* , int secondiKick */) {
         this.pin = pin;
         this.viteIniziali = viteIniziali;
         this.maxGiocatori = maxGiocatori;
         this.secondiAzione = secondiAzione;
-        this.secondiKick = secondiKick;
+        // this.secondiKick = secondiKick;
         this.indiceMazziere = 1;
         this.isPlaying = false;
         this.giocatoriStanza = new ArrayList<>(); // all'inizio nessun giocatore
@@ -166,9 +167,9 @@ public class Stanza {
         return secondiAzione;
     }
 
-    public int getSecondiKick() {
-        return secondiKick;
-    }
+    // public int getSecondiKick() {
+    //     return secondiKick;
+    // }
 
     public int getIndiceMazziere() {
         return indiceMazziere;
@@ -215,9 +216,9 @@ public class Stanza {
         this.secondiAzione = secondiAzione;
     }
 
-    public void setSecondiKick(int secondiKick) {
-        this.secondiKick = secondiKick;
-    }
+    // public void setSecondiKick(int secondiKick) {
+    //     this.secondiKick = secondiKick;
+    // }
 
     public void setIndiceMazziere(int indiceMazziere) {
         this.indiceMazziere = indiceMazziere;

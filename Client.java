@@ -34,7 +34,7 @@ public class Client {
 	JPanel leftPanel;
 	JPanel rightPanel;
 	JSplitPane splitPane;
-	JTextField insertNomeCrea, insertPinCrea, insertMaxGiocatoriCrea, insertSecondiAzioneCrea, insertSecondiKickCrea;
+	JTextField insertNomeCrea, insertPinCrea, insertMaxGiocatoriCrea, insertSecondiAzioneCrea /* , insertSecondiKickCrea */;
 	JTextField insertNomeEntra, insertPinEntra;
 	JButton btnVite1, btnVite2, btnVite3, btnVite4, btnVite5;
 
@@ -201,15 +201,16 @@ public class Client {
 			insertSecondiAzioneCrea.setBounds(50, 475, 160, 30);
 			leftPanel.add(insertSecondiAzioneCrea);
 
-			JLabel labelSecondiKick = new JLabel("Secondi kick:");
-			labelSecondiKick.setFont(new Font("Arial", Font.PLAIN, 18));
-			labelSecondiKick.setForeground(Color.BLACK);
-			labelSecondiKick.setBounds(240, 440, 180, 30);
-			leftPanel.add(labelSecondiKick);
-
-			insertSecondiKickCrea = new JTextField();
-			insertSecondiKickCrea.setBounds(240, 475, 160, 30);
-			leftPanel.add(insertSecondiKickCrea);
+			// secondi kick TOLTI per ora: si usa solo il timer azione
+			// JLabel labelSecondiKick = new JLabel("Secondi kick:");
+			// labelSecondiKick.setFont(new Font("Arial", Font.PLAIN, 18));
+			// labelSecondiKick.setForeground(Color.BLACK);
+			// labelSecondiKick.setBounds(240, 440, 180, 30);
+			// leftPanel.add(labelSecondiKick);
+			//
+			// insertSecondiKickCrea = new JTextField();
+			// insertSecondiKickCrea.setBounds(240, 475, 160, 30);
+			// leftPanel.add(insertSecondiKickCrea);
 
 			JButton inviaCreaStanza = new JButton("CREA LA STANZA");
 			inviaCreaStanza.setBounds(50, 530, 180, 40);
@@ -219,10 +220,10 @@ public class Client {
 				String pin = insertPinCrea.getText().trim();
 				String maxGiocatori = insertMaxGiocatoriCrea.getText().trim();
 				String secondiAzione = insertSecondiAzioneCrea.getText().trim();
-				String secondiKick = insertSecondiKickCrea.getText().trim();
+				// String secondiKick = insertSecondiKickCrea.getText().trim();
 
 				if (nome.isEmpty() || pin.isEmpty() || maxGiocatori.isEmpty() || secondiAzione.isEmpty()
-						|| secondiKick.isEmpty()) {
+						/* || secondiKick.isEmpty() */) {
 					JOptionPane.showMessageDialog(finestra, "Compila tutti i campi");
 					return;
 				}
@@ -238,7 +239,7 @@ public class Client {
 					JOptionPane.showMessageDialog(finestra, "Il nome non può contenere ';'");
 					return;
 				}
-				if (!isNum(pin) || !isNum(maxGiocatori) || !isNum(secondiAzione) || !isNum(secondiKick)) {
+				if (!isNum(pin) || !isNum(maxGiocatori) || !isNum(secondiAzione) /* || !isNum(secondiKick) */) {
 					JOptionPane.showMessageDialog(finestra, "PIN, giocatori e secondi devono essere numeri");
 					return;
 				}
@@ -250,9 +251,9 @@ public class Client {
 
 				nomeInviato = nome;
 				// stesso ordine che si aspetta il server:
-				// CREA-Nome-Pin-MaxGiocatori-Vite-SecondiAzione-SecondiKick
+				// CREA-Nome-Pin-MaxGiocatori-Vite-SecondiAzione (secondi kick tolti per ora)
 				inviaAlServer("CREA-" + nome + "-" + pin + "-" + maxGiocatori + "-" + viteSelezionate + "-"
-						+ secondiAzione + "-" + secondiKick);
+						+ secondiAzione /* + "-" + secondiKick */);
 			});
 			leftPanel.add(inviaCreaStanza);
 
@@ -395,6 +396,18 @@ public class Client {
 		}
 	}
 
+	// manda una mossa della partita (TIENI / SCAMBIA) e basta: NON chiama riceviStato()
+	// la risposta del server (MOSSA, CARTA, TURNO...) la legge il thread di ascolto;
+	// se leggessi anche qui, i due readLine si ruberebbero i messaggi a vicenda
+	public void inviaMossa(String mossa) {
+		try {
+			outVersoServer.writeBytes(mossa + "\n");
+			System.out.println("Inviato al server: " + mossa);
+		} catch (Exception e) {
+			System.out.println("Errore: " + e.getMessage());
+		}
+	}
+
 	// ricevere dati dal server
 	public void riceviStato() {
 		try {
@@ -463,6 +476,76 @@ public class Client {
 								String messaggioErroreServer = p[1];
 								JOptionPane.showMessageDialog(finestra, messaggioErroreServer, "Errore",
 										JOptionPane.ERROR_MESSAGE);
+								break;
+
+							// ###### MESSAGGI DELLA PARTITA ######
+
+							// inizio di ogni mano, a tutti
+							// MANO-numeroMano-indiceMazziere-vite1;vite2;...
+							// es. "MANO-2-3-2;0;1;3;" -> mano 2, mazziere il giocatore 3, vite (0 = eliminato)
+							case "MANO":
+								// numero mano, indice mazziere, vite di tutti
+								tavoloDaGioco.nuovaMano(p[1], p[2], p[3].split(";"));
+								break;
+
+							// la mia carta, solo a me (distribuzione, scambio, scambio col mazzo)
+							// CARTA-numero-seme (le speciali hanno numero 0)
+							// es. "CARTA-7-Coppe" oppure "CARTA-0-porchetta"
+							case "CARTA":
+								// numero e seme della mia carta
+								tavoloDaGioco.nuovaCarta(p[1], p[2]);
+								break;
+
+							// a chi tocca muovere e quanti secondi ha, a tutti
+							// TURNO-indice-secondiAzione
+							// es. "TURNO-3-30" -> tocca al giocatore 3, ha 30 secondi (se sono io attivo i bottoni)
+							case "TURNO":
+								tavoloDaGioco.nuovoTurno(p[1], p[2]);
+								break;
+
+							// cosa e' successo, a tutti (per la cronaca)
+							// MOSSA-testo
+							// es. "MOSSA-Mario scambia la carta con Luigi"
+							case "MOSSA":
+								// una riga in piu' nella cronaca
+								tavoloDaGioco.aggiungiCronaca(p[1]);
+								break;
+
+							// carta girata di chi ha il cavallo o il re quando gli chiedono lo scambio, a tutti
+							// SCOPERTA-indice-numero-seme
+							// es. "SCOPERTA-4-9-Bastoni" -> il giocatore 4 ha il cavallo di bastoni
+							case "SCOPERTA":
+								// indice del giocatore, numero e seme della sua carta
+								tavoloDaGioco.cartaScoperta(p[1], p[2], p[3]);
+								break;
+
+							// fine mano: tutte le carte scoperte, a tutti (x = eliminato)
+							// MANO FINITA-numero,seme;numero,seme;...
+							// es. "MANO FINITA-5,Coppe;x;0,porchetta;10,Spade;"
+							case "MANO FINITA":
+								// tutte le carte, una per giocatore
+								tavoloDaGioco.manoFinita(p[1].split(";"));
+
+								// lascio le carte scoperte visibili per qualche secondo:
+								// dorme SOLO questo thread di ascolto (la finestra resta libera)
+								// i messaggi dopo (FINE MANO, MANO...) aspettano nel socket, non si perdono
+								break;
+
+							// vite dopo il controllo di fine mano, a tutti (0 = eliminato)
+							// FINE MANO-vite1;vite2;...
+							// es. "FINE MANO-2;0;1;3;"
+							case "FINE MANO":
+								// vite di tutti dopo il controllo di fine mano
+								tavoloDaGioco.fineMano(p[1].split(";"));
+								break;
+
+							// partita finita (ideatore, vincitore o pareggio), a tutti
+							// FINE PARTITA-testo
+							// es. "FINE PARTITA-Mario vince la partita"
+							case "FINE PARTITA":
+								// chiudo il tavolo e apro la finestra con il risultato (vincitore o pareggio)
+								tavoloDaGioco.finestra.dispose();
+								new Fine(p[1]);
 								break;
 						}
 					}
