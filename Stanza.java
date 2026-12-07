@@ -17,6 +17,11 @@ public class Stanza {
     private ArrayList<Giocatore> giocatoriStanza;
     private ArrayList<Carta> mazzo;
 
+    // indici dei giocatori che si sono disconnessi durante la mano in corso:
+    // restano in gioco fino a fine mano (il server tiene la carta per loro),
+    // poi diventano eliminati prima di contare le carte
+    private ArrayList<Integer> disconnessi = new ArrayList<>();
+
     // dati scelti dal primo giocatore quando crea la stanza
     // (secondiKick tolto per ora dai parametri)
     public Stanza(int pin, int viteIniziali, int maxGiocatori, int secondiAzione /* , int secondiKick */) {
@@ -65,16 +70,22 @@ public class Stanza {
 
         // ideatore per ultimo: entra solo se escono tutte e due le condizioni
         // probabilita' 1/2 * 1/10 = 5% ogni volta che si costruisce il mazzo
-        if (random.nextBoolean() && random.nextInt(10) == 6) {
-            mazzo.add(random.nextInt(mazzo.size() + 1), new Carta(0, "ideatore"));
+        if (random.nextBoolean()) {
+            // prima condizione uscita: provo la seconda
+            if (random.nextInt(10) == 6) {
+                mazzo.add(random.nextInt(mazzo.size() + 1), new Carta(0, "ideatore"));
+            }
         }
     }
 
     // controlla se nel mazzo c'è già una carta con quel numero e quel seme
     private boolean giaPresente(int numero, String seme) {
         for (Carta c : mazzo) {
-            if (c.getNumero() == numero && c.getSeme().equals(seme)) {
-                return true;
+            if (c.getNumero() == numero) {
+                // stesso numero: controllo anche il seme
+                if (c.getSeme().equals(seme)) {
+                    return true;
+                }
             }
         }
         return false;
@@ -189,6 +200,10 @@ public class Stanza {
 
     public ArrayList<Carta> getMazzo() {
         return mazzo;
+    }
+
+    public ArrayList<Integer> getDisconnessi() {
+        return disconnessi;
     }
 
     public int getNumeroMano() {

@@ -84,8 +84,8 @@ public class GestioneServerDelClientThread extends Thread {
                 broadcastMessage("SALA DI ATTESA-" + nomiGiocatori + "-" + stanza.getNumGiocatoriStanza());
                 if (stanza.getIsPlaying()) {
                     broadcastMessage("PARTITA AVVIATA-" + nomiGiocatori + "-" + stanza.getPin() + "-"
-                            + stanza.getViteIniziali()); // formato: PARTITA
-                                                         // AVVIATA-nome1,2,3-pin-vite-numgiocatoripresenti
+                            + stanza.getViteIniziali() + "-" + stanza.getSecondiAzione());
+                    // formato: PARTITA AVVIATA-nome1;nome2;...-pin-vite-secondiAzione
                     iniziaMano();
                 }
 
@@ -115,8 +115,8 @@ public class GestioneServerDelClientThread extends Thread {
                                                                                            // chi l'ha creata o chi sia
                                                                                            // ad indice 0
                                         broadcastMessage("PARTITA AVVIATA-" + nomi + "-" + stanza.getPin() + "-"
-                                                + stanza.getViteIniziali()); // formato: PARTITA
-                                                                             // AVVIATA-nome1,2,3-pin-vite-numgiocatoripresenti
+                                                + stanza.getViteIniziali() + "-" + stanza.getSecondiAzione());
+                                        // formato: PARTITA AVVIATA-nome1;nome2;...-pin-vite-secondiAzione
                                         stanza.setIsPLaying(true);
                                         iniziaMano();
                                     } else {
@@ -286,6 +286,61 @@ public class GestioneServerDelClientThread extends Thread {
                         }
                         break;
 
+                    // il tempo del client e' finito senza che abbia premuto niente:
+                    // perde una vita, tiene la carta e il turno passa al prossimo
+                    case "TIENI E SCALA":
+                        Server.mutexStanze.lock();
+                        try {
+                            boolean isClientTurn = giocatore.getIndice() == stanza.getindiceTurnoGiocatore();
+                            if (isClientTurn) {
+                                // scala una vita (senza andare sotto 0)
+                                if (giocatore.getVite() > 0) {
+                                    giocatore.setVite(giocatore.getVite() - 1);
+                                }
+                                broadcastMessage("MOSSA-tempo scaduto: " + giocatore.getNome()
+                                        + " tiene la carta e perde una vita");
+
+                                // tiene la carta: come TIENI, il turno passa al prossimo
+                                if (giocatore.getIndice() == stanza.getIndiceMazziere()) {
+                                    passaTurno(0); // era il mazziere: la mano e' finita
+                                } else {
+                                    passaTurno(stanza.prossimoInVita(giocatore.getIndice()));
+                                }
+                            } else {
+                                giocatore.invia("ERRORE-Non e' il tuo turno");
+                            }
+                        } finally {
+                            Server.mutexStanze.unlock();
+                        }
+                        break;
+
+                    // il nuovo mazziere ha premuto "Dai le carte": parte la mano successiva
+                    // si accetta solo se la mano e' ferma (turno 0) e chi lo manda e' il mazziere
+                    case "DAI LE CARTE":
+                        Server.mutexStanze.lock();
+                        try {
+                            // controllo inutile perche il tasto e' disattivato dal client ma per sicurezza controlliamo
+                            boolean puoDareLeCarte = false;
+                            if (stanza.getIsPlaying()) {
+                                // la partita e' in corso...
+                                if (stanza.getindiceTurnoGiocatore() == 0) {
+                                    // ...la mano e' ferma (turno 0)...
+                                    if (giocatore.getIndice() == stanza.getIndiceMazziere()) {
+                                        // ...e chi lo chiede e' il mazziere
+                                        puoDareLeCarte = true;
+                                    }
+                                }
+                            }
+                            if (puoDareLeCarte) {
+                                iniziaMano(); // toglie le carte vecchie, da' le nuove, MANO, CARTA, TURNO
+                            } else {
+                                giocatore.invia("ERRORE-Non puoi dare le carte adesso");
+                            }
+                        } finally {
+                            Server.mutexStanze.unlock();
+                        }
+                        break;
+
                     default:
                         // invia() e non writeBytes: al mio client possono scrivere anche gli altri
                         // thread
@@ -301,6 +356,9 @@ public class GestioneServerDelClientThread extends Thread {
         }
         // eseguito sempre. per exprection, return, semplicemnte lettura di null
         finally {
+            // il client se n'e' andato (readLine ha dato null): lo tolgo dalla stanza
+            giocatoreUscito(); // lo mettimao nel finally chhe viene eseguito sempre per non sbaglia
+
             try {
                 miosocket.close();
             } catch (Exception e2) {
@@ -314,10 +372,7 @@ public class GestioneServerDelClientThread extends Thread {
     // ATTENZIONE: chiamarlo solo quando si ha gia' il lock di Server.mutexStanze
     private void iniziaMano() {
         // 1) mazziere: alla prima mano e' il numero 1 (impostato nel costruttore di Stanza)
-        // dalla seconda mano in poi passa al prossimo in vita (prossimoInVita salta gli eliminati)
-        if (stanza.getNumeroMano() > 1) {
-            stanza.setIndiceMazziere(stanza.prossimoInVita(stanza.getIndiceMazziere()));
-        }
+        // dalla seconda mano in poi lo sceglie la fine mano (in passaTurno), prima del bottone "Dai le carte"
 
         // 2) se le carte rimaste sono poche ricostruisco il mazzo
         stanza.preparaMazzo();
@@ -354,7 +409,25 @@ public class GestioneServerDelClientThread extends Thread {
     // ATTENZIONE: chiamarlo solo quando si ha gia' il lock di Server.mutexStanze
     private void passaTurno(int indice) {
         stanza.setindiceTurnoGiocatore(indice);
+
+        // il turno tocca a un giocatore disconnesso: non puo' muovere, il server tiene la carta per lui
+        if (indice != 0) {
+            if (stanza.getDisconnessi().contains(indice)) {
+                tieniPerDisconnesso(indice);
+                return; // il turno l'ha gia' passato tieniPerDisconnesso
+            }
+        }
+
         if (indice == 0) {
+            // prima di tutto: chi si e' disconnesso durante la mano diventa eliminato
+            // cosi' la sua carta non si mostra (x) e non viene contata
+            for (int indiceDisconnesso : stanza.getDisconnessi()) {
+                Giocatore d = stanza.getGiocatore(indiceDisconnesso);
+                d.setEliminato(true);
+                d.setVite(0);
+            }
+            stanza.getDisconnessi().clear(); // mano finita: la lista riparte vuota
+
             // mano finita: tutti scoprono le carte
             // MANO FINITA-numero,seme;numero,seme;... nell'ordine dei giocatori (x = eliminato)
             String carte = "";
@@ -369,9 +442,12 @@ public class GestioneServerDelClientThread extends Thread {
 
             // IDEATORE: chi ce l'ha a fine mano vince la partita (prima delle vite)
             for (Giocatore g : stanza.getGiocatoriStanza()) {
-                if (!g.isEliminato() && g.getCartaGiocatore().getSeme().equals("ideatore")) {
-                    finePartita(g.getNome() + " ha la carta ideatore e vince la partita");
-                    return; // partita finita: niente controllo vite e niente mano successiva
+                // prima controllo che sia in vita: gli eliminati hanno la carta null
+                if (!g.isEliminato()) {
+                    if (g.getCartaGiocatore().getSeme().equals("ideatore")) {
+                        finePartita(g.getNome() + " ha la carta ideatore e vince la partita");
+                        return; // partita finita: niente controllo vite e niente mano successiva
+                    }
                 }
             }
 
@@ -396,12 +472,18 @@ public class GestioneServerDelClientThread extends Thread {
                 finePartita("nessun giocatore in vita, pareggio");
             } else {
                 // piu' di uno in vita: si rigioca con una nuova mano
-                stanza.setNumeroMano(stanza.getNumeroMano() + 1); // prima il numero, poi iniziaMano sposta il mazziere
-                iniziaMano();
+                // la mano NON parte subito: le carte restano scoperte finche' il nuovo mazziere
+                // non preme "Dai le carte" (case DAI LE CARTE). il turno e' gia' 0: nessuno muove
+                stanza.setNumeroMano(stanza.getNumeroMano() + 1);
+                // nuovo mazziere: il prossimo in vita (prossimoInVita salta gli eliminati)
+                stanza.setIndiceMazziere(stanza.prossimoInVita(stanza.getIndiceMazziere()));
+                // PROSSIMO MAZZIERE-indice: il client di quel giocatore mostra il bottone
+                broadcastMessage("PROSSIMO MAZZIERE-" + stanza.getIndiceMazziere());
             }
         } else {
-            // TURNO-indice-secondiAzione: a chi tocca e quanti secondi ha per muovere
-            broadcastMessage("TURNO-" + indice + "-" + stanza.getSecondiAzione());
+            // TURNO-indice: a chi tocca muovere
+            // (i secondi per l'azione il client li ha gia' da PARTITA AVVIATA)
+            broadcastMessage("TURNO-" + indice);
         }
     }
 
@@ -463,9 +545,10 @@ public class GestioneServerDelClientThread extends Thread {
 
         // 3) regole 1 e 2: solo sul gruppo della carta piu' bassa (si parte da 1: lo 0 sono le speciali)
         int piuBassa = 0; // 0 = nessuno ha carte normali (tutte speciali)
-        for (int n = 1; n <= 10 && piuBassa == 0; n++) {
+        for (int n = 1; n <= 10; n++) {
             if (carte.get(n).size() > 0) {
                 piuBassa = n;
+                break; // trovata la piu' bassa: esco dal for
             }
         }
 
@@ -507,7 +590,19 @@ public class GestioneServerDelClientThread extends Thread {
         String viteGicatori = "";
         for (Giocatore g : stanza.getGiocatoriStanza()) {
             int togliere = daTogliere[g.getIndice()];
-            if (g.isEliminato() || togliere == 0) {
+            // gia' eliminato: le vite restano 0
+            if (g.isEliminato()) {
+                viteGicatori += g.getVite() + ";";
+                continue;
+            }
+            // niente da togliere ne' da aggiungere: le vite restano quelle
+            if (togliere == 0) {
+                // ma se e' arrivato a 0 durante la mano (TIENI E SCALA) adesso e' eliminato
+                if (g.getVite() <= 0) {
+                    g.setVite(0);
+                    g.setEliminato(true);
+                    broadcastMessage("MOSSA-" + g.getNome() + " e' eliminato");
+                }
                 viteGicatori += g.getVite() + ";";
                 continue;
             }
@@ -564,6 +659,131 @@ public class GestioneServerDelClientThread extends Thread {
             giocatore.invia("CARTA-" + nuova.getNumero() + "-" + nuova.getSeme());
             broadcastMessage("MOSSA-" + giocatore.getNome() + " scambia con il mazzo");
         }
+    }
+
+    // ###### USCITA DI UN GIOCATORE ######
+
+    // chiamato dal finally di run() quando il client si disconnette (chiude la finestra)
+    public void giocatoreUscito() {
+        // non era ancora entrato in nessuna stanza: non c'e' niente da togliere
+        if (stanza == null) {
+            return;
+        }
+
+        Server.mutexStanze.lock();
+        try {
+            // la stanza non c'e' piu' (partita finita e stanza gia' tolta): niente da fare
+            if (!Server.stanze.contains(stanza)) {
+                return;
+            }
+
+            if (!stanza.getIsPlaying()) {
+                // ###### SALA D'ATTESA (punto 7) ######
+                esceDallaSalaDiAttesa();
+            } else {
+                // ###### DURANTE LA PARTITA ######
+                esceDuranteLaPartita();
+            }
+        } finally {
+            Server.mutexStanze.unlock();
+        }
+    }
+
+    // il giocatore si disconnette a partita iniziata: NON si toglie dalla lista (gli indici devono restare)
+    // ATTENZIONE: chiamarlo solo quando si ha gia' il lock di Server.mutexStanze
+    private void esceDuranteLaPartita() {
+        // gia' eliminato: per il gioco non cambia niente
+        if (giocatore.isEliminato()) {
+            return;
+        }
+
+        int indice = giocatore.getIndice();
+        broadcastMessage("MOSSA-" + giocatore.getNome() + " si e' disconnesso");
+
+        if (stanza.getindiceTurnoGiocatore() == 0) {
+            // ###### MANO FERMA (si aspetta il mazziere): non ci sono carte da contare ######
+            // lo elimino subito
+            giocatore.setEliminato(true);
+            giocatore.setVite(0);
+
+            // conto chi e' rimasto in vita
+            int giocatoriInVita = 0;
+            String nomeUltimo = "";
+            for (Giocatore g : stanza.getGiocatoriStanza()) {
+                if (!g.isEliminato()) {
+                    giocatoriInVita++;
+                    nomeUltimo = g.getNome();
+                }
+            }
+            if (giocatoriInVita == 1) {
+                finePartita(nomeUltimo + " vince la partita");
+                return;
+            }
+            if (giocatoriInVita == 0) {
+                finePartita("nessun giocatore in vita, pareggio");
+                return;
+            }
+
+            // era il mazziere che doveva dare le carte: il mazziere passa al prossimo in vita
+            if (indice == stanza.getIndiceMazziere()) {
+                stanza.setIndiceMazziere(stanza.prossimoInVita(indice));
+                broadcastMessage("PROSSIMO MAZZIERE-" + stanza.getIndiceMazziere());
+            }
+            return;
+        }
+
+        // ###### MANO IN CORSO: lo segno come disconnesso, diventa eliminato a fine mano ######
+        stanza.getDisconnessi().add(indice);
+
+        // tocca a lui adesso: il server tiene la carta per lui e passa il turno
+        if (stanza.getindiceTurnoGiocatore() == indice) {
+            tieniPerDisconnesso(indice);
+        }
+        // altrimenti: quando il turno arrivera' a lui, ci pensa passaTurno
+    }
+
+    // il giocatore con questo indice e' disconnesso: il server tiene la carta al posto suo
+    // e passa il turno (se era il mazziere la mano e' finita)
+    // ATTENZIONE: chiamarlo solo quando si ha gia' il lock di Server.mutexStanze
+    private void tieniPerDisconnesso(int indice) {
+        Giocatore g = stanza.getGiocatore(indice);
+        broadcastMessage("MOSSA-" + g.getNome() + " e' disconnesso: il server tiene la carta per lui");
+
+        if (indice == stanza.getIndiceMazziere()) {
+            passaTurno(0); // era il mazziere: la mano e' finita
+        } else {
+            passaTurno(stanza.prossimoInVita(indice));
+        }
+    }
+
+    // il giocatore esce dalla sala d'attesa:
+    // lo tolgo, rinumero gli indici e mando la lista nuova a chi resta (o tolgo la stanza se e' vuota)
+    // ATTENZIONE: chiamarlo solo quando si ha gia' il lock di Server.mutexStanze
+    private void esceDallaSalaDiAttesa() {
+        // 1) lo tolgo dalla lista dei giocatori della stanza
+        stanza.getGiocatoriStanza().remove(giocatore);
+        System.out.println(giocatore.getNome() + " e' uscito dalla stanza " + stanza.getPin());
+
+        // 2) stanza vuota: la tolgo dalla lista delle stanze (il pin torna libero)
+        if (stanza.getNumGiocatoriStanza() == 0) {
+            Server.stanze.remove(stanza);
+            System.out.println("Stanza " + stanza.getPin() + " vuota: eliminata");
+            return;
+        }
+
+        // 3) rinumero gli indici: indice = posizione nella lista + 1
+        // (se e' uscito il creatore, il nuovo primo ha indice 1 e diventa lui il creatore)
+        for (int i = 0; i < stanza.getNumGiocatoriStanza(); i++) {
+            stanza.getGiocatoriStanza().get(i).setIndice(i + 1);
+        }
+
+        // 4) mando la lista aggiornata a chi e' rimasto
+        // (il client ricalcola da solo chi e' il creatore: e' il primo della lista)
+        String nomi = "";
+        for (Giocatore g : stanza.getGiocatoriStanza()) {
+            nomi += g.getNome() + ";";
+        }
+        broadcastMessage("SALA DI ATTESA-" + nomi + "-" + stanza.getNumGiocatoriStanza());
     }
 
     // manda un messaggio a tutti i giocatori della stanza ma devo escludere, per la

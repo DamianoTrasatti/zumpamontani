@@ -9,9 +9,11 @@ import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
+import javax.swing.Timer; // il timer di Swing (non java.util.Timer): scatta sul thread della grafica
 
 public class TavoloGioco {
 	Client client;
@@ -29,6 +31,18 @@ public class TavoloGioco {
 	int numeroMano = 1; // la partita parte sempre dalla mano 1
 	String nomeMazziere;
 	int viteMax; // vite iniziali della stanza, serve per disegnare i pallini vuoti
+	int secondiAzione; // secondi che ha ogni giocatore per muovere (servono al timer)
+
+	// ###### TIMER DEL TURNO (solo visivo: chi decide davvero e' il server) ######
+	Timer timerTurno; // scatta ogni secondo
+	int secondiRimasti; // secondi che mancano al giocatore di turno
+	int indiceTurnoTimer = 0; // di chi e' il timer che scorre (0 = nessun timer)
+	// true quando nel mio turno ho gia' premuto Tieni o Scambia
+	// (se il tempo scade e non ho mandato niente, il client manda TIENI E SCALA)
+	boolean mossaInviata = false;
+	// true se il timer che scorre e' quello del mazziere che deve dare le carte
+	// (a 0 secondi: DAI LE CARTE invece di TIENI E SCALA)
+	boolean timerMazziere = false;
 
 	// ###### GIOCATORI ######
 	// tutti i giocatori in ordine di gioco (indice 1 = primo della lista)
@@ -48,7 +62,12 @@ public class TavoloGioco {
 	// messaggi del server
 	JLabel labelPin, labelGiocatori, labelMano, labelMazziere, labelTurno;
 	JLabel labelCartaPlayer, labelNomePlayer, labelVitePlayer;
+	// timer del turno nella mia parte in basso: numero dei secondi + barra
+	JLabel labelSecondiPlayer;
+	JProgressBar barraPlayer;
 	JButton btnTieni, btnScambio;
+	// "Dai le carte": visibile solo al nuovo mazziere a fine mano
+	JButton btnDaiCarte;
 	// paginazione: i posti sono 8, con piu' giocatori si scorre di 8 in 8
 	JButton btnPaginaPrecedente, btnPaginaSuccessiva;
 	int postiPerPagina = 8;
@@ -61,15 +80,23 @@ public class TavoloGioco {
 	JLabel[] labelNomePosti;
 	JLabel[] labelVitePosti;
 	JLabel[] labelCartaPosti;
+	// timer del turno sotto la carta di ogni posto: numero dei secondi + barra
+	JLabel[] labelSecondiPosti;
+	JProgressBar[] barraPosti;
+
+	// carta dei posti un po' piu' piccola di quella in basso: sotto ci vanno numero e barra
+	int larghezzaCartaPosto = 80;
+	int altezzaCartaPosto = 136;
 
 	// nomeGiocatore = il mio nome (nomeInviato del Client)
 	// giocatoriPresentiStanza = p[1].split(";") del messaggio PARTITA AVVIATA
-	// stringPinStanza = p[2], stringViteMax = p[3]
+	// stringPinStanza = p[2], stringViteMax = p[3], stringSecondiAzione = p[4]
 	public TavoloGioco(Client client, String nomeGiocatore, String[] giocatoriPresentiStanza, String stringPinStanza,
-			String stringViteMax) {
+			String stringViteMax, String stringSecondiAzione) {
 		this.client = client;
 		this.pinStanza = Integer.parseInt(stringPinStanza);
 		this.viteMax = Integer.parseInt(stringViteMax);
+		this.secondiAzione = Integer.parseInt(stringSecondiAzione);
 		this.numGiocatori = giocatoriPresentiStanza.length;
 
 		// creo un GiocatoreClient per ogni nome, nello stesso ordine del server
@@ -89,6 +116,8 @@ public class TavoloGioco {
 		labelNomePosti = new JLabel[postiPerPagina];
 		labelVitePosti = new JLabel[postiPerPagina];
 		labelCartaPosti = new JLabel[postiPerPagina];
+		labelSecondiPosti = new JLabel[postiPerPagina];
+		barraPosti = new JProgressBar[postiPerPagina];
 
 		// alla prima mano il mazziere e' il giocatore con indice 1 (posizione 0)
 		this.nomeMazziere = giocatori.get(0).getNome();
@@ -216,9 +245,27 @@ public class TavoloGioco {
 
 				// carta sotto, al centro
 				JLabel labelCarta = new JLabel();
-				labelCarta.setBounds((larghezza - 90) / 2, 45, 90, 152);
+				labelCarta.setBounds((larghezza - larghezzaCartaPosto) / 2, 40, larghezzaCartaPosto, altezzaCartaPosto);
 				posto.add(labelCarta);
 				labelCartaPosti[indicePosto] = labelCarta; // la salvo per aggiornarla dopo
+
+				// sotto la carta: prima il numero dei secondi, poi la barra del timer
+				// (nascosti: si vedono solo per il giocatore di turno, li accendiamo dopo)
+				JLabel labelSecondi = new JLabel("");
+				labelSecondi.setFont(new Font("Arial", Font.BOLD, 16));
+				labelSecondi.setForeground(Color.WHITE);
+				labelSecondi.setBounds(15, 182, 35, 20);
+				labelSecondi.setVisible(false);
+				posto.add(labelSecondi);
+				labelSecondiPosti[indicePosto] = labelSecondi;
+
+				// durata della barra = secondi per l'azione (arrivati con PARTITA AVVIATA), parte piena
+				JProgressBar barra = new JProgressBar(0, secondiAzione);
+				barra.setValue(secondiAzione);
+				barra.setBounds(50, 185, 190, 14);
+				barra.setVisible(false);
+				posto.add(barra);
+				barraPosti[indicePosto] = barra;
 
 				indicePosto++; // un rettangolo in piu' a ogni iterazione
 			}
@@ -298,10 +345,27 @@ public class TavoloGioco {
 		labelVitePlayer.setBounds(130, 55, 400, 30);
 		playerPanel.add(labelVitePlayer);
 
+		// il mio timer: sotto le vite, prima il numero dei secondi e poi la barra
+		// (nascosti: si vedono solo nel mio turno, li accendiamo dopo)
+		labelSecondiPlayer = new JLabel("");
+		labelSecondiPlayer.setFont(new Font("Arial", Font.BOLD, 20));
+		labelSecondiPlayer.setForeground(Color.WHITE);
+		labelSecondiPlayer.setBounds(130, 85, 40, 25);
+		labelSecondiPlayer.setVisible(false);
+		playerPanel.add(labelSecondiPlayer);
+
+		// durata della barra = secondi per l'azione (arrivati con PARTITA AVVIATA), parte piena
+		barraPlayer = new JProgressBar(0, secondiAzione);
+		barraPlayer.setValue(secondiAzione);
+		barraPlayer.setBounds(175, 90, 355, 16);
+		barraPlayer.setVisible(false);
+		playerPanel.add(barraPlayer);
+
 		btnTieni = new JButton("Tieni la carta");
 		btnTieni.setFont(new Font("Arial", Font.BOLD, 16));
 		btnTieni.setBounds(130, 115, 180, 40);
 		btnTieni.setBackground(Color.WHITE);
+		btnTieni.setEnabled(false); // nasce spento: si accende solo con TURNO del mio indice
 		btnTieni.addActionListener(new ActionListener() {
 			@Override
 			public void actionPerformed(ActionEvent e) {
@@ -309,6 +373,9 @@ public class TavoloGioco {
 				// (si riaccendono solo con il prossimo TURNO che tocca a me)
 				btnTieni.setEnabled(false);
 				btnScambio.setEnabled(false);
+
+				// ho mosso: allo scadere del tempo non va mandato TIENI E SCALA
+				mossaInviata = true;
 
 				// mando la mossa al server tramite il client (il socket sta solo li')
 				client.inviaMossa("TIENI");
@@ -320,6 +387,7 @@ public class TavoloGioco {
 		btnScambio.setFont(new Font("Arial", Font.BOLD, 16));
 		btnScambio.setBounds(330, 115, 200, 40);
 		btnScambio.setBackground(Color.ORANGE);
+		btnScambio.setEnabled(false); // nasce spento: si accende solo con TURNO del mio indice
 		btnScambio.addActionListener(new ActionListener() {
 			@Override
 			public void actionPerformed(ActionEvent e) {
@@ -328,11 +396,35 @@ public class TavoloGioco {
 				btnTieni.setEnabled(false);
 				btnScambio.setEnabled(false);
 
+				// ho mosso: allo scadere del tempo non va mandato TIENI E SCALA
+				mossaInviata = true;
+
 				// mando la mossa al server tramite il client (il socket sta solo li')
 				client.inviaMossa("SCAMBIA");
 			}
 		});
 		playerPanel.add(btnScambio);
+
+		// bottone del mazziere: nascosto, si vede solo quando arriva PROSSIMO MAZZIERE con il mio indice
+		btnDaiCarte = new JButton("Dai le carte");
+		btnDaiCarte.setFont(new Font("Arial", Font.BOLD, 16));
+		btnDaiCarte.setBounds(550, 115, 180, 40);
+		btnDaiCarte.setBackground(Color.decode("#7CFC00")); // verde chiaro: si distingue dagli altri
+		btnDaiCarte.setVisible(false);
+		btnDaiCarte.addActionListener(new ActionListener() {
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				// lo nascondo subito: cosi' non si puo' premere due volte
+				btnDaiCarte.setVisible(false);
+
+				// ho dato le carte: allo scadere del tempo non va rimandato
+				mossaInviata = true;
+
+				// il server toglie le carte vecchie e da' quelle nuove (MANO, CARTA, TURNO)
+				client.inviaMossa("DAI LE CARTE");
+			}
+		});
+		playerPanel.add(btnDaiCarte);
 	}
 
 	// ###### MESSAGGI DEL SERVER ######
@@ -341,6 +433,9 @@ public class TavoloGioco {
 	// stringNumeroMano = p[1], stringIndiceMazziere = p[2], vite = p[3].split(";")
 	// nuova mano: aggiorna mano e mazziere in alto, vite di tutti, carte tutte coperte
 	public void nuovaMano(String stringNumeroMano, String stringIndiceMazziere, String[] vite) {
+		// nuova mano: nessun timer finche' non arriva TURNO
+		fermaTimer();
+
 		// numero della mano in alto
 		numeroMano = Integer.parseInt(stringNumeroMano);
 		labelMano.setText("Mano n. " + numeroMano);
@@ -365,6 +460,43 @@ public class TavoloGioco {
 		// i bottoni si attivano solo quando arriva TURNO con il mio indice
 		btnTieni.setEnabled(false);
 		btnScambio.setEnabled(false);
+
+		// le carte sono state date: il bottone del mazziere non serve piu'
+		btnDaiCarte.setVisible(false);
+	}
+
+	// PROSSIMO MAZZIERE-indice (a tutti, a fine mano se la partita continua)
+	// stringIndice = p[1]
+	// se il nuovo mazziere sono io mostro il bottone "Dai le carte", gli altri aspettano
+	public void prossimoMazziere(String stringIndice) {
+		// si aspetta il mazziere: nessun timer
+		fermaTimer();
+
+		int indiceMazziere = Integer.parseInt(stringIndice);
+		String nome = giocatori.get(indiceMazziere - 1).getNome();
+
+		// controllo: sono io il nuovo mazziere (e sono ancora in vita)?
+		boolean sonoIo = false;
+		if (indiceMazziere == giocatoreClient.getIndice()) {
+			// l'indice e' il mio: sono il mazziere...
+			if (!giocatoreClient.isEliminato()) {
+				// ...e sono ancora in vita
+				sonoIo = true;
+			}
+		}
+
+		if (sonoIo) {
+			labelTurno.setText("Sei il mazziere: dai le carte");
+			btnDaiCarte.setVisible(true);
+		} else {
+			labelTurno.setText(nome + " sta per dare le carte");
+			btnDaiCarte.setVisible(false);
+		}
+
+		// anche il mazziere ha un tempo per dare le carte: parte il timer sul suo posto
+		// (se scade e sono io il mazziere, il client da' le carte da solo)
+		avviaTimer(indiceMazziere);
+		timerMazziere = true; // dopo avviaTimer, che lo rimette a false
 	}
 
 	// PER IL GIOCATORE CHE STA GIOCANDO !!!!
@@ -388,6 +520,9 @@ public class TavoloGioco {
 	// carte = p[1].split(";") -> una carta per ogni giocatore, nell'ordine della lista (x = eliminato)
 	// fine mano: tutte le carte si scoprono
 	public void manoFinita(String[] carte) {
+		// la mano e' finita: il timer si ferma
+		fermaTimer();
+
 		for (int i = 0; i < carte.length; i++) {
 			// x = giocatore eliminato: non ha carta, salto
 			if (carte[i].equals("x")) {
@@ -444,23 +579,30 @@ public class TavoloGioco {
 		aggiornaPosti();
 	}
 
-	// TURNO-indice-secondiAzione (a tutti)
-	// stringIndice = p[1], stringSecondi = p[2]
+	// TURNO-indice (a tutti)
+	// stringIndice = p[1] (i secondi sono l'attributo secondiAzione, arrivato con PARTITA AVVIATA)
 	// scrive in alto a chi tocca e quanti secondi ha; se tocca a me attiva i bottoni
-	public void nuovoTurno(String stringIndice, String stringSecondi) {
+	public void nuovoTurno(String stringIndice) {
 		int indiceTurno = Integer.parseInt(stringIndice);
-		int secondi = Integer.parseInt(stringSecondi);
 
 		// chi deve muovere (indice da 1, lista da 0)
 		String nomeTurno = giocatori.get(indiceTurno - 1).getNome();
 
 		// tocca a me se l'indice e' il mio (e non sono eliminato)
-		boolean tocaAMe = indiceTurno == giocatoreClient.getIndice() && !giocatoreClient.isEliminato();
+		boolean tocaAMe = false;
+		if (indiceTurno == giocatoreClient.getIndice()) {
+			// l'indice e' il mio: e' il mio turno...
+			if (!giocatoreClient.isEliminato()) {
+				// ...e sono ancora in vita
+				tocaAMe = true;
+			}
+		}
 
+		// i secondi che scorrono si vedono nella barra: qui solo di chi e' il turno
 		if (tocaAMe) {
-			labelTurno.setText("Tocca a te! (" + secondi + " secondi)");
+			labelTurno.setText("Tocca a te!");
 		} else {
-			labelTurno.setText("Turno di " + nomeTurno + " (" + secondi + " secondi)");
+			labelTurno.setText("Turno di " + nomeTurno);
 		}
 
 		// i bottoni si possono premere solo nel mio turno
@@ -471,6 +613,115 @@ public class TavoloGioco {
 		// divisione intera: indici 1..8 -> pagina 0, 9..16 -> pagina 1, ...
 		paginaCorrente = (indiceTurno - 1) / postiPerPagina;
 		aggiornaPosti();
+
+		// parte il timer del giocatore di turno
+		avviaTimer(indiceTurno);
+	}
+
+	// ###### TIMER DEL TURNO ######
+
+	// fa partire il timer per il giocatore con questo indice: secondi pieni e poi -1 ogni secondo
+	public void avviaTimer(int indice) {
+		// se c'era il timer del turno prima lo fermo: ne deve scorrere uno solo
+		fermaTimer();
+
+		indiceTurnoTimer = indice;
+		secondiRimasti = secondiAzione;
+		mossaInviata = false; // nuovo turno: nessuna mossa ancora mandata
+		timerMazziere = false; // di base e' il timer di una mossa (prossimoMazziere lo mette a true)
+		aggiornaTimer(); // barra piena subito, senza aspettare il primo secondo
+
+		// ogni 1000 millisecondi Swing chiama actionPerformed (sul thread della grafica)
+		timerTurno = new Timer(1000, new ActionListener() {
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				secondiRimasti--;
+				aggiornaTimer(); // numero, barra e colore
+
+				// tempo finito: il timer si ferma e resta a 0
+				// (cosa succede lo decide il server, che mandera' il prossimo TURNO)
+				if (secondiRimasti <= 0) {
+					timerTurno.stop();
+
+					// tempo scaduto: spengo i bottoni (anche se non era il mio turno,
+					// tanto in quel caso erano gia' spenti). si riaccendono con il prossimo TURNO mio
+					btnTieni.setEnabled(false);
+					btnScambio.setEnabled(false);
+
+					// se era il mio turno e non ho mandato niente:
+					// - timer del mazziere -> do le carte da solo (DAI LE CARTE)
+					// - timer di una mossa -> TIENI E SCALA (tengo la carta e perdo una vita)
+					if (indiceTurnoTimer == giocatoreClient.getIndice()) {
+						// era il mio turno...
+						if (!mossaInviata) {
+							// ...e non ho premuto niente
+							mossaInviata = true; // cosi' non lo mando due volte
+							if (timerMazziere) {
+								btnDaiCarte.setVisible(false);
+								client.inviaMossa("DAI LE CARTE");
+							} else {
+								client.inviaMossa("TIENI E SCALA");
+							}
+						}
+					}
+				}
+			}
+		});
+		timerTurno.start();
+	}
+
+	// ferma il timer e nasconde tutte le barre
+	// si usa quando la mano finisce, quando si aspetta il mazziere e a fine partita
+	public void fermaTimer() {
+		if (timerTurno != null) {
+			timerTurno.stop();
+		}
+		indiceTurnoTimer = 0; // nessun timer
+		aggiornaTimer(); // nasconde le barre
+	}
+
+	// mostra numero e barra del giocatore di turno (nel suo posto e, se sono io, anche in basso)
+	// si chiama a ogni secondo e quando cambia pagina (da aggiornaPosti)
+	public void aggiornaTimer() {
+		// prima nascondo tutto: poi accendo solo quello del giocatore di turno
+		for (int p = 0; p < postiPerPagina; p++) {
+			labelSecondiPosti[p].setVisible(false);
+			barraPosti[p].setVisible(false);
+		}
+		labelSecondiPlayer.setVisible(false);
+		barraPlayer.setVisible(false);
+
+		// nessun timer che scorre: resta tutto nascosto
+		if (indiceTurnoTimer == 0) {
+			return;
+		}
+
+		// colore in base ai secondi: verde, giallo sotto 10, rosso sotto 5
+		Color colore = coloreTimer(secondiRimasti);
+
+		// evito che cambiando pagina il timer rimanga a farsi vedere sullo stesso posto ma (dato che ho cambiato pagina) sarebbe di un altro giocatore 
+		// posto del giocatore di turno nella pagina mostrata (indice da 1, posti da 0)
+		int p = (indiceTurnoTimer - 1) - paginaCorrente * postiPerPagina;
+		if (p >= 0) {
+			// il giocatore di turno e' in questa pagina (non prima)...
+			if (p < postiPerPagina) {
+				// ...e non dopo: accendo il suo timer
+				labelSecondiPosti[p].setText("" + secondiRimasti);
+				labelSecondiPosti[p].setVisible(true);
+				barraPosti[p].setValue(secondiRimasti);
+				barraPosti[p].setForeground(colore);
+				barraPosti[p].setVisible(true);
+			}
+		}
+
+		// se il turno e' il mio lo mostro anche nella mia parte in basso
+		if (indiceTurnoTimer == giocatoreClient.getIndice()) {
+			labelSecondiPlayer.setText("" + secondiRimasti);
+			labelSecondiPlayer.setVisible(true);
+			barraPlayer.setValue(secondiRimasti);
+			barraPlayer.setForeground(colore);
+			barraPlayer.setVisible(true);
+		}
 	}
 
 	// ###### AGGIORNAMENTO GRAFICA ######
@@ -506,10 +757,10 @@ public class TavoloGioco {
 				labelNomePosti[p].setForeground(Color.WHITE);
 				if (g.getCarta() == null) {
 					// carta coperta: dorso
-					labelCartaPosti[p].setIcon(caricaImmagine("image/Dorso.png", 90, 152));
+					labelCartaPosti[p].setIcon(caricaImmagine("image/Dorso.png", larghezzaCartaPosto, altezzaCartaPosto));
 				} else {
 					// carta scoperta
-					labelCartaPosti[p].setIcon(caricaImmagine(g.getCarta().getPercorsoImmagineCarta(), 90, 152));
+					labelCartaPosti[p].setIcon(caricaImmagine(g.getCarta().getPercorsoImmagineCarta(), larghezzaCartaPosto, altezzaCartaPosto));
 				}
 			}
 		}
@@ -518,6 +769,9 @@ public class TavoloGioco {
 		// (con 8 giocatori o meno c'e' una pagina sola: spenti tutti e due)
 		btnPaginaPrecedente.setEnabled(paginaCorrente > 0);
 		btnPaginaSuccessiva.setEnabled(paginaCorrente < numeroPagine() - 1);
+
+		// cambiando pagina il giocatore di turno puo' essere in un altro posto (o in un'altra pagina)
+		aggiornaTimer();
 
 		// la mia parte in basso: vite e carta
 		labelVitePlayer.setText("Vite: " + scriviVite(giocatoreClient.getVite()));
@@ -540,6 +794,18 @@ public class TavoloGioco {
 
 		// sposto il cursore in fondo: cosi' si vede sempre l'ultima mossa
 		areaCronaca.setCaretPosition(testo.length());
+	}
+
+	// colore del timer in base ai secondi che restano
+	// meno di 5 rosso, meno di 10 giallo, altrimenti verde
+	public Color coloreTimer(int secondi) {
+		if (secondi < 5) {
+			return Color.RED;
+		}
+		if (secondi < 10) {
+			return Color.YELLOW;
+		}
+		return Color.GREEN;
 	}
 
 	// ###### METODI DI AUSILIO ######

@@ -248,6 +248,12 @@ public class Client {
 					JOptionPane.showMessageDialog(finestra, "I giocatori devono essere da 2 a 30");
 					return;
 				}
+				// almeno 5 secondi per muovere, senno' non si fa in tempo
+				int secAzione = Integer.parseInt(secondiAzione);
+				if (secAzione < 5) {
+					JOptionPane.showMessageDialog(finestra, "I secondi per l'azione devono essere almeno 5");
+					return;
+				}
 
 				nomeInviato = nome;
 				// stesso ordine che si aspetta il server:
@@ -467,7 +473,8 @@ public class Client {
 
 							case "PARTITA AVVIATA":
 								finestra.dispose();
-								tavoloDaGioco = new TavoloGioco(Client.this, nomeInviato, p[1].split(";"), p[2], p[3]); // nome del client, nomi di tutti, pin, vite iniziali
+								// PARTITA AVVIATA-nomi-pin-vite-secondiAzione
+								tavoloDaGioco = new TavoloGioco(Client.this, nomeInviato, p[1].split(";"), p[2], p[3], p[4]); // nome del client, nomi di tutti, pin, vite iniziali, secondi azione
 								// ... più avanti: aprire il tavolo ...
 								break; // esco da run(): il thread finisce
 
@@ -496,11 +503,11 @@ public class Client {
 								tavoloDaGioco.nuovaCarta(p[1], p[2]);
 								break;
 
-							// a chi tocca muovere e quanti secondi ha, a tutti
-							// TURNO-indice-secondiAzione
-							// es. "TURNO-3-30" -> tocca al giocatore 3, ha 30 secondi (se sono io attivo i bottoni)
+							// a chi tocca muovere, a tutti (i secondi il tavolo li ha da PARTITA AVVIATA)
+							// TURNO-indice
+							// es. "TURNO-3" -> tocca al giocatore 3 (se sono io attivo i bottoni)
 							case "TURNO":
-								tavoloDaGioco.nuovoTurno(p[1], p[2]);
+								tavoloDaGioco.nuovoTurno(p[1]);
 								break;
 
 							// cosa e' successo, a tutti (per la cronaca)
@@ -542,8 +549,16 @@ public class Client {
 							// partita finita (ideatore, vincitore o pareggio), a tutti
 							// FINE PARTITA-testo
 							// es. "FINE PARTITA-Mario vince la partita"
+							// a fine mano, se la partita continua: chi e' il nuovo mazziere, a tutti
+							// PROSSIMO MAZZIERE-indice
+							// es. "PROSSIMO MAZZIERE-2" -> se sono il giocatore 2 vedo il bottone "Dai le carte"
+							case "PROSSIMO MAZZIERE":
+								tavoloDaGioco.prossimoMazziere(p[1]);
+								break;
+
 							case "FINE PARTITA":
 								// chiudo il tavolo e apro la finestra con il risultato (vincitore o pareggio)
+								tavoloDaGioco.fermaTimer(); // senno' continuerebbe a scattare sul tavolo chiuso
 								tavoloDaGioco.finestra.dispose();
 								new Fine(p[1]);
 								break;
