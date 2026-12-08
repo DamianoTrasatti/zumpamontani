@@ -1,13 +1,15 @@
 public class Carta {
-    private int numero; // 1..10
-    private String seme; // sempre "Denari", "Spade", "Coppe" o "Bastoni"
+    private int numero; // 1..10 (0 = carta speciale, senza numero)
+    // "Denari", "Spade", "Coppe" o "Bastoni"
+    // per le speciali e' il nome: "preside", "carloacutis", "porchetta", "cocacolafake", "ideatore"
+    private String seme;
     private String percorso_immagine;
 
     public Carta(int numero, String seme) {
         cambiaCarta(numero, seme);
     }
 
-    // cambia completamente la carta: numero, seme, immagine e punteggio
+    // cambia completamente la carta: numero, seme e immagine
     public void cambiaCarta(int numero, String seme) {
         this.numero = numero;
         this.seme = seme;
@@ -28,6 +30,7 @@ public class Carta {
         return "image/" + seme + numeroDueCifre + ".png";
     }
 
+    // NON USATO: nel gioco conta solo il numero, il seme non da' punti
     // punteggio = numero * moltiplicatore del seme
     /*
     private int calcolaPunteggio(int numero, String seme) {
@@ -64,7 +67,7 @@ public class Carta {
     }
 
     // ###### SET ######
-    // cambiando numero o seme il punteggio viene ricalcolato
+    // attenzione: setNumero NON ricalcola l'immagine (per cambiare carta usare cambiaCarta)
     public void setNumero(int numero) {
         this.numero = numero;
     }

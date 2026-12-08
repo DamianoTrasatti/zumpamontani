@@ -74,9 +74,11 @@ public class TavoloGioco {
 	// pagina mostrata: 0 = giocatori 1..8, 1 = giocatori 9..16, ...
 	int paginaCorrente = 0;
 
-	// label degli 8 POSTI del tavolo (posizione 0..7 = posto 1..8), non dei giocatori:
-	// lo stesso posto mostra giocatori diversi a seconda della pagina
-	// le creo in creaGiocatori() e le riempie aggiornaPosti() con setText / setIcon
+	// un pannello per GIOCATORE (posizione i = giocatore i della lista, cioe' indice i+1)
+	// si vedono solo i pannelli della pagina corrente, gli altri sono nascosti
+	JPanel[] pannelliGiocatori;
+	// le label di ogni giocatore (stessa posizione del suo pannello)
+	// le creo in creaGiocatori() e le aggiorna aggiornaPosti() con setText / setIcon
 	JLabel[] labelNomePosti;
 	JLabel[] labelVitePosti;
 	JLabel[] labelCartaPosti;
@@ -112,12 +114,13 @@ public class TavoloGioco {
 			}
 		}
 
-		// creo array per ui: uno per POSTO (sempre 8), non per giocatore
-		labelNomePosti = new JLabel[postiPerPagina];
-		labelVitePosti = new JLabel[postiPerPagina];
-		labelCartaPosti = new JLabel[postiPerPagina];
-		labelSecondiPosti = new JLabel[postiPerPagina];
-		barraPosti = new JProgressBar[postiPerPagina];
+		// creo array per ui: uno per GIOCATORE
+		pannelliGiocatori = new JPanel[giocatori.size()];
+		labelNomePosti = new JLabel[giocatori.size()];
+		labelVitePosti = new JLabel[giocatori.size()];
+		labelCartaPosti = new JLabel[giocatori.size()];
+		labelSecondiPosti = new JLabel[giocatori.size()];
+		barraPosti = new JProgressBar[giocatori.size()];
 
 		// alla prima mano il mazziere e' il giocatore con indice 1 (posizione 0)
 		this.nomeMazziere = giocatori.get(0).getNome();
@@ -128,6 +131,7 @@ public class TavoloGioco {
 	public void creaTavolo() {
 		finestra = new JFrame("Zompa Montani gioco");
 		finestra.setSize(1500, 750);
+		finestra.setLocationRelativeTo(null); // al centro dello schermo (dopo setSize)
 		finestra.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
 		// ###### PANNELLO SINISTRO (TAVOLO) ######
@@ -166,7 +170,7 @@ public class TavoloGioco {
 
 		finestra.add(splitPane);
 
-		// riempio i posti (pagina 0) adesso che esistono tutte le label e i bottoni
+		// riempio i pannelli dei giocatori (pagina 0) adesso che esistono tutte le label e i bottoni
 		aggiornaPosti();
 
 		finestra.setVisible(true);
@@ -206,69 +210,71 @@ public class TavoloGioco {
 		leftPanel.add(labelTurno);
 	}
 
-	// due file da quattro rettangoli tra le scritte in alto e il pannello del giocatore
+	// un pannello per ogni giocatore, con dentro le sue label, la sua carta e il suo timer
+	// i pannelli stanno su 2 file da 4: il giocatore i va nel posto i % 8
+	// (giocatori 0 e 8 hanno lo stesso posto, ma se ne vede uno alla volta: dipende dalla pagina)
 	public void creaGiocatori() {
 		int larghezza = 255; // (1080 - 3 spazi da 20) / 4
 		int altezza = 210;
 		int spazio = 20; // spazio tra un rettangolo e l'altro
-		int indicePosto = 0; // conta i rettangoli creati: 0..3 prima fila, 4..7 seconda fila
 
-		for (int riga = 0; riga < 2; riga++) {
-			for (int colonna = 0; colonna < 4; colonna++) {
-				int x = 10 + colonna * (larghezza + spazio);
-				int y = 60 + riga * (altezza + spazio);
+		for (int i = 0; i < giocatori.size(); i++) {
+			GiocatoreClient g = giocatori.get(i);
 
-				JPanel posto = new JPanel();
-				posto.setLayout(null);
-				posto.setBackground(Color.decode("#12402A")); // stesso verde del pannello del giocatore
-				posto.setBounds(x, y, larghezza, altezza);
-				leftPanel.add(posto);
+			// in che posto va: 0..7, poi riga (0 o 1) e colonna (0..3)
+			int posto = i % postiPerPagina;
+			int riga = posto / 4;
+			int colonna = posto % 4;
+			int x = 10 + colonna * (larghezza + spazio);
+			int y = 60 + riga * (altezza + spazio);
 
-				// creo SEMPRE le 3 label di ogni posto, vuote:
-				// chi ci sta seduto (e i suoi dati) lo decide aggiornaPosti() in base alla pagina
+			// il pannello del giocatore
+			JPanel pannello = new JPanel();
+			pannello.setLayout(null);
+			pannello.setBackground(Color.decode("#12402A")); // stesso verde del pannello del giocatore
+			pannello.setBounds(x, y, larghezza, altezza);
+			leftPanel.add(pannello);
+			pannelliGiocatori[i] = pannello;
 
-				// nome in alto a sinistra
-				JLabel labelNome = new JLabel("");
-				labelNome.setFont(new Font("Arial", Font.BOLD, 18));
-				labelNome.setForeground(Color.WHITE);
-				labelNome.setBounds(10, 8, 150, 25);
-				posto.add(labelNome);
-				labelNomePosti[indicePosto] = labelNome; // la salvo per aggiornarla dopo
+			// nome in alto a sinistra (non cambia mai: lo scrivo qui una volta sola)
+			JLabel labelNome = new JLabel(g.getNome());
+			labelNome.setFont(new Font("Arial", Font.BOLD, 18));
+			labelNome.setForeground(Color.WHITE);
+			labelNome.setBounds(10, 8, 150, 25);
+			pannello.add(labelNome);
+			labelNomePosti[i] = labelNome;
 
-				// vite affianco al nome
-				JLabel labelVite = new JLabel("");
-				labelVite.setFont(new Font("Arial", Font.BOLD, 16));
-				labelVite.setForeground(Color.ORANGE);
-				labelVite.setBounds(165, 8, 85, 25);
-				posto.add(labelVite);
-				labelVitePosti[indicePosto] = labelVite; // la salvo per aggiornarla dopo
+			// vite affianco al nome
+			JLabel labelVite = new JLabel(scriviVite(g.getVite()));
+			labelVite.setFont(new Font("Arial", Font.BOLD, 16));
+			labelVite.setForeground(Color.ORANGE);
+			labelVite.setBounds(165, 8, 85, 25);
+			pannello.add(labelVite);
+			labelVitePosti[i] = labelVite;
 
-				// carta sotto, al centro
-				JLabel labelCarta = new JLabel();
-				labelCarta.setBounds((larghezza - larghezzaCartaPosto) / 2, 40, larghezzaCartaPosto, altezzaCartaPosto);
-				posto.add(labelCarta);
-				labelCartaPosti[indicePosto] = labelCarta; // la salvo per aggiornarla dopo
+			// carta sotto, al centro (l'immagine la mette aggiornaPosti)
+			JLabel labelCarta = new JLabel();
+			labelCarta.setBounds((larghezza - larghezzaCartaPosto) / 2, 40, larghezzaCartaPosto, altezzaCartaPosto);
+			pannello.add(labelCarta);
+			labelCartaPosti[i] = labelCarta;
 
-				// sotto la carta: prima il numero dei secondi, poi la barra del timer
-				// (nascosti: si vedono solo per il giocatore di turno, li accendiamo dopo)
-				JLabel labelSecondi = new JLabel("");
-				labelSecondi.setFont(new Font("Arial", Font.BOLD, 16));
-				labelSecondi.setForeground(Color.WHITE);
-				labelSecondi.setBounds(15, 182, 35, 20);
-				labelSecondi.setVisible(false);
-				posto.add(labelSecondi);
-				labelSecondiPosti[indicePosto] = labelSecondi;
+			// sotto la carta: numero dei secondi e barra del timer
+			// (nascosti: si vedono solo quando e' il turno di questo giocatore)
+			JLabel labelSecondi = new JLabel("");
+			labelSecondi.setFont(new Font("Arial", Font.BOLD, 16));
+			labelSecondi.setForeground(Color.WHITE);
+			labelSecondi.setBounds(15, 182, 35, 20);
+			labelSecondi.setVisible(false);
+			pannello.add(labelSecondi);
+			labelSecondiPosti[i] = labelSecondi;
 
-				// durata della barra = secondi per l'azione (arrivati con PARTITA AVVIATA), parte piena
-				JProgressBar barra = new JProgressBar(0, secondiAzione);
-				barra.setValue(secondiAzione);
-				barra.setBounds(50, 185, 190, 14);
-				barra.setVisible(false);
-				posto.add(barra);
-				barraPosti[indicePosto] = barra;
-
-				indicePosto++; // un rettangolo in piu' a ogni iterazione
-			}
+			// durata della barra = secondi per l'azione (arrivati con PARTITA AVVIATA), parte piena
+			JProgressBar barra = new JProgressBar(0, secondiAzione);
+			barra.setValue(secondiAzione);
+			barra.setBounds(50, 185, 190, 14);
+			barra.setVisible(false);
+			pannello.add(barra);
+			barraPosti[i] = barra;
 		}
 	}
 
@@ -278,7 +284,6 @@ public class TavoloGioco {
 		return (giocatori.size() + postiPerPagina - 1) / postiPerPagina;
 	}
 
-	// parte del giocatore: la mia carta, nome, vite e bottoni (playerPanel in basso nel leftPanel)
 	// bottoni < e > per la paginazione (in alto a destra, sopra i posti dei giocatori)
 	// servono per guardare le altre pagine: al turno dopo la pagina torna su chi deve giocare
 	public void creaBottoniPagina() {
@@ -436,6 +441,10 @@ public class TavoloGioco {
 		// nuova mano: nessun timer finche' non arriva TURNO
 		fermaTimer();
 
+		// nuova mano: la cronaca riparte da zero (si vede solo quello che succede in questa mano)
+		cronaca.clear();
+		aggiornaCronaca();
+
 		// numero della mano in alto
 		numeroMano = Integer.parseInt(stringNumeroMano);
 		labelMano.setText("Mano n. " + numeroMano);
@@ -566,6 +575,18 @@ public class TavoloGioco {
 		aggiornaCronaca();
 	}
 
+	// TEMPO SCADUTO-indice (a tutti)
+	// stringIndice = p[1]: il giocatore che non ha mosso in tempo ha perso una vita
+	// la tolgo io nei dati del client (ogni client lo fa da solo quando riceve la notizia)
+	public void tempoScaduto(String stringIndice) {
+		int indice = Integer.parseInt(stringIndice);
+		GiocatoreClient g = giocatori.get(indice - 1); // indice da 1, lista da 0
+		if (g.getVite() > 0) {
+			g.setVite(g.getVite() - 1);
+		}
+		aggiornaPosti(); // ridisegno i pallini
+	}
+
 	// mette la carta al giocatore con quell'indice e la mostra sul tavolo
 	// la usano CARTA (il mio indice), SCOPERTA (l'indice del messaggio) e poi MANO FINITA
 	public void mostraCarta(String stringIndice, String stringNumero, String seme) {
@@ -684,9 +705,9 @@ public class TavoloGioco {
 	// si chiama a ogni secondo e quando cambia pagina (da aggiornaPosti)
 	public void aggiornaTimer() {
 		// prima nascondo tutto: poi accendo solo quello del giocatore di turno
-		for (int p = 0; p < postiPerPagina; p++) {
-			labelSecondiPosti[p].setVisible(false);
-			barraPosti[p].setVisible(false);
+		for (int i = 0; i < giocatori.size(); i++) {
+			labelSecondiPosti[i].setVisible(false);
+			barraPosti[i].setVisible(false);
 		}
 		labelSecondiPlayer.setVisible(false);
 		barraPlayer.setVisible(false);
@@ -699,20 +720,14 @@ public class TavoloGioco {
 		// colore in base ai secondi: verde, giallo sotto 10, rosso sotto 5
 		Color colore = coloreTimer(secondiRimasti);
 
-		// evito che cambiando pagina il timer rimanga a farsi vedere sullo stesso posto ma (dato che ho cambiato pagina) sarebbe di un altro giocatore 
-		// posto del giocatore di turno nella pagina mostrata (indice da 1, posti da 0)
-		int p = (indiceTurnoTimer - 1) - paginaCorrente * postiPerPagina;
-		if (p >= 0) {
-			// il giocatore di turno e' in questa pagina (non prima)...
-			if (p < postiPerPagina) {
-				// ...e non dopo: accendo il suo timer
-				labelSecondiPosti[p].setText("" + secondiRimasti);
-				labelSecondiPosti[p].setVisible(true);
-				barraPosti[p].setValue(secondiRimasti);
-				barraPosti[p].setForeground(colore);
-				barraPosti[p].setVisible(true);
-			}
-		}
+		// accendo il timer nel pannello del giocatore di turno (indice da 1, array da 0)
+		// se il suo pannello e' in un'altra pagina e' nascosto, e il timer con lui
+		int i = indiceTurnoTimer - 1;
+		labelSecondiPosti[i].setText("" + secondiRimasti);
+		labelSecondiPosti[i].setVisible(true);
+		barraPosti[i].setValue(secondiRimasti);
+		barraPosti[i].setForeground(colore);
+		barraPosti[i].setVisible(true);
 
 		// se il turno e' il mio lo mostro anche nella mia parte in basso
 		if (indiceTurnoTimer == giocatoreClient.getIndice()) {
@@ -730,39 +745,41 @@ public class TavoloGioco {
 	// si chiama dopo aver cambiato i dati (nuova mano, carta scoperta, fine mano, vite)
 	// non crea niente: cambia solo testo e immagine delle label salvate in creaGiocatori()
 	public void aggiornaPosti() {
-		// ciclo sui POSTI (0..7): ogni posto mostra il giocatore della pagina corrente
-		for (int p = 0; p < postiPerPagina; p++) {
-			// giocatore seduto in questo posto: pagina 0 -> 0..7, pagina 1 -> 8..15, ...
-			int i = paginaCorrente * postiPerPagina + p;
-
-			if (i >= giocatori.size()) {
-				// nessun giocatore per questo posto: rettangolo vuoto
-				labelNomePosti[p].setText("");
-				labelVitePosti[p].setText("");
-				labelCartaPosti[p].setIcon(null);
-				continue;
-			}
-
+		// ciclo su TUTTI i giocatori: il giocatore i ha il suo pannello i
+		for (int i = 0; i < giocatori.size(); i++) {
 			GiocatoreClient g = giocatori.get(i);
-			// il nome va aggiornato: cambiando pagina cambia chi e' seduto qui
-			labelNomePosti[p].setText(g.getNome());
-			labelVitePosti[p].setText(scriviVite(g.getVite()));
 
+			labelVitePosti[i].setText(scriviVite(g.getVite()));
+
+			// eliminato: nome grigio
 			if (g.isEliminato()) {
-				// eliminato: niente carta e nome grigio
-				labelCartaPosti[p].setIcon(null);
-				labelNomePosti[p].setForeground(Color.GRAY);
-			} else {
-				// vivo: nome bianco (il posto prima poteva essere di un eliminato grigio)
-				labelNomePosti[p].setForeground(Color.WHITE);
-				if (g.getCarta() == null) {
-					// carta coperta: dorso
-					labelCartaPosti[p].setIcon(caricaImmagine("image/Dorso.png", larghezzaCartaPosto, altezzaCartaPosto));
-				} else {
-					// carta scoperta
-					labelCartaPosti[p].setIcon(caricaImmagine(g.getCarta().getPercorsoImmagineCarta(), larghezzaCartaPosto, altezzaCartaPosto));
-				}
+				labelNomePosti[i].setForeground(Color.GRAY);
 			}
+
+			// la carta si comporta come per i vivi: se c'e' si vede
+			// (cosi' a fine mano la carta di chi e' appena stato eliminato resta scoperta)
+			if (g.getCarta() != null) {
+				// carta scoperta
+				labelCartaPosti[i].setIcon(caricaImmagine(g.getCarta().getPercorsoImmagineCarta(), larghezzaCartaPosto, altezzaCartaPosto));
+			} else if (g.isEliminato()) {
+				// eliminato senza carta (dalla mano dopo): posto vuoto, niente dorso
+				labelCartaPosti[i].setIcon(null);
+			} else {
+				// vivo con la carta coperta: dorso
+				labelCartaPosti[i].setIcon(caricaImmagine("image/Dorso.png", larghezzaCartaPosto, altezzaCartaPosto));
+			}
+		}
+
+		// ###### PAGINAZIONE: quali pannelli si vedono ######
+		// prima nascondo tutti i pannelli...
+		for (int i = 0; i < giocatori.size(); i++) {
+			pannelliGiocatori[i].setVisible(false);
+		}
+		// ...poi mostro quelli della pagina corrente: da inizio fino a 8 giocatori dopo,
+		// fermandomi prima se i giocatori finiscono (es. 11 giocatori, pagina 1 -> da 8 a 10)
+		int inizio = paginaCorrente * postiPerPagina; // pagina 0 -> 0, pagina 1 -> 8, pagina 2 -> 16
+		for (int i = inizio; i < inizio + postiPerPagina && i < giocatori.size(); i++) {
+			pannelliGiocatori[i].setVisible(true);
 		}
 
 		// bottoni della paginazione: < spento sulla prima pagina, > spento sull'ultima
@@ -775,12 +792,13 @@ public class TavoloGioco {
 
 		// la mia parte in basso: vite e carta
 		labelVitePlayer.setText("Vite: " + scriviVite(giocatoreClient.getVite()));
-		if (giocatoreClient.isEliminato()) {
-			labelCartaPlayer.setIcon(null);
-		} else if (giocatoreClient.getCarta() == null) {
-			labelCartaPlayer.setIcon(caricaImmagine("image/Dorso.png", 90, 152));
-		} else {
+		// stessa regola dei posti: se ho una carta si vede anche se sono appena stato eliminato
+		if (giocatoreClient.getCarta() != null) {
 			labelCartaPlayer.setIcon(caricaImmagine(giocatoreClient.getCarta().getPercorsoImmagineCarta(), 90, 152));
+		} else if (giocatoreClient.isEliminato()) {
+			labelCartaPlayer.setIcon(null);
+		} else {
+			labelCartaPlayer.setIcon(caricaImmagine("image/Dorso.png", 90, 152));
 		}
 	}
 

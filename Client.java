@@ -40,6 +40,8 @@ public class Client {
 
 	// ATTRIBUTI PANNELLO sala di attesa
 	JTextArea areaGiocatori;
+	// titolo della sala d'attesa: cambia testo se sono il creatore o no
+	JLabel labelAttesa;
 
 	// ATTRIBUTI PANNELLO tavolo da gioco
 
@@ -48,8 +50,8 @@ public class Client {
 	String nomeInviato;
 
 	// ###### ATTRIBUTI STANZA DI ATTESA ######
-	// attributo (non variabile locale) cosi' si potra' attivare anche dopo,
-	// quando il creatore esce e il server sceglie il nuovo creatore
+	// attributo (non variabile locale) cosi' si puo' attivare anche dopo:
+	// a ogni SALA DI ATTESA il client ricalcola chi e' il creatore (il primo della lista)
 	JButton btnAvviaPartita;
 
 	// ###### ATTRIBUTI TAVOLO ###### 
@@ -76,6 +78,7 @@ public class Client {
 		try {
 			finestra = new JFrame("Zompa Montani client - Entra o Crea stanza");
 			finestra.setSize(1000, 800);
+			finestra.setLocationRelativeTo(null); // al centro dello schermo (dopo setSize)
 			finestra.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
 			// Configurazione pannello sinistro con layout nullo per usare setBounds
@@ -83,39 +86,41 @@ public class Client {
 			leftPanel.setLayout(null);
 			leftPanel.setBackground(Color.decode("#1C6634"));
 
-			// --- NUOVO: NOME GIOCATORE (SINISTRA) ---
+			// --- NOME GIOCATORE (SINISTRA) ---
 			JLabel labelNomeSx = new JLabel("Nome Giocatore:");
 			labelNomeSx.setFont(new Font("Arial", Font.PLAIN, 18));
-			labelNomeSx.setForeground(Color.BLACK);
-			labelNomeSx.setBounds(50, 65, 200, 30);
+			labelNomeSx.setForeground(Color.WHITE);
+			labelNomeSx.setBounds(50, 90, 250, 30);
 			leftPanel.add(labelNomeSx);
 
 			insertNomeCrea = new JTextField();
-			insertNomeCrea.setBounds(50, 95, 200, 30);
+			insertNomeCrea.setFont(new Font("Arial", Font.PLAIN, 16));
+			insertNomeCrea.setBounds(50, 120, 250, 32);
 			leftPanel.add(insertNomeCrea);
 
-			// Label Titolo principale (spostato più in basso per fare spazio al nome)
+			// Titolo principale sinistro (stessa altezza e grandezza del titolo di destra)
 			JLabel labelCreaPartita = new JLabel("CREA UNA STANZA");
-			labelCreaPartita.setFont(new Font("Arial", Font.BOLD | Font.ITALIC, 40));
-			labelCreaPartita.setForeground(Color.BLACK);
-			labelCreaPartita.setBounds(50, 10, 400, 50);
+			labelCreaPartita.setFont(new Font("Arial", Font.BOLD | Font.ITALIC, 32));
+			labelCreaPartita.setForeground(Color.WHITE);
+			labelCreaPartita.setBounds(50, 25, 420, 45);
 			leftPanel.add(labelCreaPartita);
 
-			// --- 1. CREA PIN (coordinate Y aggiornate) ---
+			// --- 1. CREA PIN ---
 			JLabel labelCreaPin = new JLabel("Crea PIN:");
 			labelCreaPin.setFont(new Font("Arial", Font.PLAIN, 18));
-			labelCreaPin.setForeground(Color.BLACK);
-			labelCreaPin.setBounds(50, 160, 200, 30);
+			labelCreaPin.setForeground(Color.WHITE);
+			labelCreaPin.setBounds(50, 170, 250, 30);
 			leftPanel.add(labelCreaPin);
 
 			insertPinCrea = new JTextField();
-			insertPinCrea.setBounds(50, 195, 200, 30);
+			insertPinCrea.setFont(new Font("Arial", Font.PLAIN, 16));
+			insertPinCrea.setBounds(50, 200, 250, 32);
 			leftPanel.add(insertPinCrea);
 
-			// --- 2. SELEZIONA NUMERO VITE (coordinate Y aggiornate) ---
+			// --- 2. SELEZIONA NUMERO VITE ---
 			JLabel labelVite = new JLabel("Seleziona numero vite per giocatore:");
 			labelVite.setFont(new Font("Arial", Font.PLAIN, 18));
-			labelVite.setForeground(Color.BLACK);
+			labelVite.setForeground(Color.WHITE);
 			labelVite.setBounds(50, 250, 400, 30);
 			leftPanel.add(labelVite);
 
@@ -179,32 +184,34 @@ public class Client {
 			});
 			leftPanel.add(btnVite5);
 
-			// --- 3. MASSIMO NUMERO GIOCATORI (coordinate Y aggiornate) ---
+			// --- 3. MASSIMO NUMERO GIOCATORI ---
 			JLabel labelMaxGiocatori = new JLabel("Massimo numero giocatori:");
 			labelMaxGiocatori.setFont(new Font("Arial", Font.PLAIN, 18));
-			labelMaxGiocatori.setForeground(Color.BLACK);
+			labelMaxGiocatori.setForeground(Color.WHITE);
 			labelMaxGiocatori.setBounds(50, 350, 400, 30);
 			leftPanel.add(labelMaxGiocatori);
 
 			insertMaxGiocatoriCrea = new JTextField();
-			insertMaxGiocatoriCrea.setBounds(50, 385, 200, 30);
+			insertMaxGiocatoriCrea.setFont(new Font("Arial", Font.PLAIN, 16));
+			insertMaxGiocatoriCrea.setBounds(50, 380, 250, 32);
 			leftPanel.add(insertMaxGiocatoriCrea);
 
-			// --- 4. SECONDI AZIONE E SECONDI KICK (coordinate Y aggiornate) ---
+			// --- 4. SECONDI AZIONE ---
 			JLabel labelSecondiAzione = new JLabel("Secondi azione:");
 			labelSecondiAzione.setFont(new Font("Arial", Font.PLAIN, 18));
-			labelSecondiAzione.setForeground(Color.BLACK);
-			labelSecondiAzione.setBounds(50, 440, 180, 30);
+			labelSecondiAzione.setForeground(Color.WHITE);
+			labelSecondiAzione.setBounds(50, 430, 400, 30);
 			leftPanel.add(labelSecondiAzione);
 
 			insertSecondiAzioneCrea = new JTextField();
-			insertSecondiAzioneCrea.setBounds(50, 475, 160, 30);
+			insertSecondiAzioneCrea.setFont(new Font("Arial", Font.PLAIN, 16));
+			insertSecondiAzioneCrea.setBounds(50, 460, 250, 32);
 			leftPanel.add(insertSecondiAzioneCrea);
 
 			// secondi kick TOLTI per ora: si usa solo il timer azione
 			// JLabel labelSecondiKick = new JLabel("Secondi kick:");
 			// labelSecondiKick.setFont(new Font("Arial", Font.PLAIN, 18));
-			// labelSecondiKick.setForeground(Color.BLACK);
+			// labelSecondiKick.setForeground(Color.WHITE);
 			// labelSecondiKick.setBounds(240, 440, 180, 30);
 			// leftPanel.add(labelSecondiKick);
 			//
@@ -213,8 +220,9 @@ public class Client {
 			// leftPanel.add(insertSecondiKickCrea);
 
 			JButton inviaCreaStanza = new JButton("CREA LA STANZA");
-			inviaCreaStanza.setBounds(50, 530, 180, 40);
-			inviaCreaStanza.setBackground(Color.WHITE);
+			inviaCreaStanza.setFont(new Font("Arial", Font.BOLD, 18));
+			inviaCreaStanza.setBounds(50, 530, 250, 45);
+			inviaCreaStanza.setBackground(Color.ORANGE);
 			inviaCreaStanza.addActionListener(e -> {
 				String nome = insertNomeCrea.getText().trim();
 				String pin = insertPinCrea.getText().trim();
@@ -270,37 +278,40 @@ public class Client {
 
 			// Titolo principale Destro
 			JLabel labelEntraPartita = new JLabel("ENTRA IN UNA STANZA");
-			labelEntraPartita.setFont(new Font("Arial", Font.BOLD | Font.ITALIC, 40));
-			labelEntraPartita.setForeground(Color.BLACK);
-			labelEntraPartita.setBounds(50, 90, 450, 50);
+			labelEntraPartita.setFont(new Font("Arial", Font.BOLD | Font.ITALIC, 32));
+			labelEntraPartita.setForeground(Color.WHITE);
+			labelEntraPartita.setBounds(50, 25, 420, 45); // stessa altezza del titolo di sinistra
 			rightPanel.add(labelEntraPartita);
 
 			// Nome Giocatore (Destra)
 			JLabel labelNomeDx = new JLabel("Nome Giocatore:");
 			labelNomeDx.setFont(new Font("Arial", Font.PLAIN, 18));
-			labelNomeDx.setForeground(Color.BLACK);
-			labelNomeDx.setBounds(50, 160, 200, 30);
+			labelNomeDx.setForeground(Color.WHITE);
+			labelNomeDx.setBounds(50, 90, 250, 30);
 			rightPanel.add(labelNomeDx);
 
 			insertNomeEntra = new JTextField(); // Assicurati che sia dichiarata come variabile di classe
-			insertNomeEntra.setBounds(50, 195, 200, 30);
+			insertNomeEntra.setFont(new Font("Arial", Font.PLAIN, 16));
+			insertNomeEntra.setBounds(50, 120, 250, 32);
 			rightPanel.add(insertNomeEntra);
 
 			// PIN (Destra)
 			JLabel labelPinDx = new JLabel("Inserisci PIN Stanza:");
 			labelPinDx.setFont(new Font("Arial", Font.PLAIN, 18));
-			labelPinDx.setForeground(Color.BLACK);
-			labelPinDx.setBounds(50, 250, 200, 30);
+			labelPinDx.setForeground(Color.WHITE);
+			labelPinDx.setBounds(50, 170, 250, 30);
 			rightPanel.add(labelPinDx);
 
 			insertPinEntra = new JTextField(); // Assicurati che sia dichiarata come variabile di classe
-			insertPinEntra.setBounds(50, 285, 200, 30);
+			insertPinEntra.setFont(new Font("Arial", Font.PLAIN, 16));
+			insertPinEntra.setBounds(50, 200, 250, 32);
 			rightPanel.add(insertPinEntra);
 
 			// Bottone Entra nella Stanza
 			JButton inviaEntraStanza = new JButton("ENTRA NELLA STANZA");
-			inviaEntraStanza.setBounds(50, 350, 200, 40);
-			inviaEntraStanza.setBackground(Color.WHITE);
+			inviaEntraStanza.setFont(new Font("Arial", Font.BOLD, 18));
+			inviaEntraStanza.setBounds(50, 260, 250, 45);
+			inviaEntraStanza.setBackground(Color.ORANGE);
 			inviaEntraStanza.addActionListener(e -> {
 				String nome = insertNomeEntra.getText().trim();
 				String pin = insertPinEntra.getText().trim();
@@ -345,34 +356,38 @@ public class Client {
 	public void creaStanzaDiAttesa() {
 		finestra = new JFrame("Zompa Montani client - Stanza di attesa");
 		finestra.setSize(1000, 800);
+		finestra.setLocationRelativeTo(null); // al centro dello schermo (dopo setSize)
 		finestra.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
 		JPanel pannelloAttesa = new JPanel();
 		pannelloAttesa.setLayout(null);
 		pannelloAttesa.setBackground(Color.decode("#1C6634"));
 
-		JLabel labelAttesa = new JLabel("In attesa che il creatore avvii la partita");
+		// titolo: il testo giusto (creatore o no) lo mette scriviListaGiocatori
+		labelAttesa = new JLabel("Sala d'attesa");
 		labelAttesa.setFont(new Font("Arial", Font.BOLD, 28));
-		labelAttesa.setForeground(Color.BLACK);
-		labelAttesa.setBounds(50, 50, 900, 50);
+		labelAttesa.setForeground(Color.WHITE);
+		labelAttesa.setBounds(50, 40, 900, 50);
 		pannelloAttesa.add(labelAttesa);
 
 		areaGiocatori = new JTextArea();
 		areaGiocatori.setEditable(false); // l'utente non ci scrive
-		areaGiocatori.setBounds(50, 130, 450, 430);
+		areaGiocatori.setFont(new Font("Arial", Font.PLAIN, 20)); // nomi grandi, si leggono bene
+		areaGiocatori.setBounds(50, 110, 450, 450);
 		pannelloAttesa.add(areaGiocatori);
 
 		// bottone AVVIA PARTITA: lo vedono tutti, ma e' attivo solo per il creatore
-		btnAvviaPartita = new JButton(creatore ? "AVVIA PARTITA" : "RISERVATO AL CREATORE");
+		// (testo e colore giusti li mette scriviListaGiocatori)
+		btnAvviaPartita = new JButton("AVVIA PARTITA");
 		btnAvviaPartita.setFont(new Font("Arial", Font.BOLD, 20));
-		btnAvviaPartita.setBounds(50, 600, 250, 50);
-		btnAvviaPartita.setBackground(Color.WHITE);
+		btnAvviaPartita.setBounds(50, 590, 450, 55); // largo quanto la lista: il testo ci sta tutto
+		btnAvviaPartita.setBackground(Color.ORANGE);
 		btnAvviaPartita.setEnabled(creatore); // true -> cliccabile, false -> grigio e non cliccabile
 		btnAvviaPartita.addActionListener(e -> {
 			try {
 				// solo invio, NON chiamo inviaAlServer: quello poi resta fermo ad aspettare
 				// la risposta (riceviStato) e bloccherebbe la finestra.
-				// la risposta (INIZIO o ERRORE) la leggera' il thread in ascolto, da fare
+				// la risposta (PARTITA AVVIATA o ERRORE) la legge il thread di ascolto
 				outVersoServer.writeBytes("AVVIA" + "\n");
 				System.out.println("Inviato al server: AVVIA");
 				btnAvviaPartita.setEnabled(false); // evita di premerlo due volte
@@ -395,8 +410,7 @@ public class Client {
 			// come l'ha scritto l'utente
 			outVersoServer.writeBytes(testo + "\n");
 			System.out.println("Inviato al server: " + testo);
-			riceviStato();
-			// implementare
+			riceviStato(); // aspetto la risposta (ERRORE oppure SALA DI ATTESA)
 		} catch (Exception e) {
 			System.out.println("Errore: " + e.getMessage());
 		}
@@ -436,9 +450,7 @@ public class Client {
 						"Errore", JOptionPane.ERROR_MESSAGE);
 			}
 
-			// se leggo PARTITA AVVIATA allora creo la schermata della partita new
-			// jframe(Zompa montani gioco) e chiudo la finestra di attesa .dispose
-			//
+			// PARTITA AVVIATA e tutti i messaggi della partita li legge il thread di ascolto (avviaAscolto)
 
 		} catch (Exception e) {
 			System.out.println(e.getMessage());
@@ -447,7 +459,8 @@ public class Client {
 		}
 	}
 
-	// tutta la partita sara qui
+	// thread di ascolto: legge tutti i messaggi del server, dalla sala d'attesa alla fine della partita,
+	// e per ognuno chiama il metodo giusto (della sala d'attesa o del tavolo)
 	public void avviaAscolto() {
 		Thread ascoltatore = new Thread(new Runnable() {
 
@@ -475,11 +488,10 @@ public class Client {
 								finestra.dispose();
 								// PARTITA AVVIATA-nomi-pin-vite-secondiAzione
 								tavoloDaGioco = new TavoloGioco(Client.this, nomeInviato, p[1].split(";"), p[2], p[3], p[4]); // nome del client, nomi di tutti, pin, vite iniziali, secondi azione
-								// ... più avanti: aprire il tavolo ...
-								break; // esco da run(): il thread finisce
+								break; // esco solo dallo switch: il thread continua ad ascoltare i messaggi della partita
 
 							case "ERRORE":
-								btnAvviaPartita.setEnabled(creatore); // evita di premerlo due volte
+								btnAvviaPartita.setEnabled(creatore); // riaccendo AVVIA se sono il creatore (l'avevo spento al clic)
 								String messaggioErroreServer = p[1];
 								JOptionPane.showMessageDialog(finestra, messaggioErroreServer, "Errore",
 										JOptionPane.ERROR_MESSAGE);
@@ -549,6 +561,13 @@ public class Client {
 							// partita finita (ideatore, vincitore o pareggio), a tutti
 							// FINE PARTITA-testo
 							// es. "FINE PARTITA-Mario vince la partita"
+							// un giocatore non ha mosso in tempo e ha perso una vita, a tutti
+							// TEMPO SCADUTO-indice
+							// es. "TEMPO SCADUTO-2" -> il giocatore 2 ha una vita in meno
+							case "TEMPO SCADUTO":
+								tavoloDaGioco.tempoScaduto(p[1]);
+								break;
+
 							// a fine mano, se la partita continua: chi e' il nuovo mazziere, a tutti
 							// PROSSIMO MAZZIERE-indice
 							// es. "PROSSIMO MAZZIERE-2" -> se sono il giocatore 2 vedo il bottone "Dai le carte"
@@ -589,7 +608,17 @@ public class Client {
 
 		// sono il creatore se il primo nome della lista e' il mio
 		creatore = giocatori[0].equalsIgnoreCase(nomeInviato);
-		btnAvviaPartita.setText(creatore ? "AVVIA PARTITA" : "RISERVATO AL CREATORE");
+		if (creatore) {
+			// creatore: titolo che glielo dice e bottone arancione da premere
+			labelAttesa.setText("Sei il creatore: avvia la partita quando vuoi");
+			btnAvviaPartita.setText("AVVIA PARTITA");
+			btnAvviaPartita.setBackground(Color.ORANGE);
+		} else {
+			// non creatore: deve solo aspettare, bottone bianco e spento
+			labelAttesa.setText("In attesa che il creatore avvii la partita");
+			btnAvviaPartita.setText("SOLO IL CREATORE PUO' AVVIARE");
+			btnAvviaPartita.setBackground(Color.WHITE);
+		}
 		btnAvviaPartita.setEnabled(creatore);
 	}
 

@@ -28,7 +28,7 @@ public class GestioneServerDelClientThread extends Thread {
             outVersoClient = new DataOutputStream(miosocket.getOutputStream());
 
             // messaggi possibili dal client
-            // CREA-Nome-Pin-MaxGicoatori-Vite-Timer-Timer2
+            // CREA-Nome-Pin-MaxGiocatori-Vite-SecondiAzione
             // ENTRA-Nome-Pin
             // il client puo' riprovare finche' non riesce a creare o entrare in una stanza
             while (stanza == null) {
@@ -64,16 +64,9 @@ public class GestioneServerDelClientThread extends Thread {
 
             // !!! SE ARRIVO QUI STANZA E GIOCATORE NON SONO PIU NULL !!!
 
-            // ogni volta che il server riceve un messaggio dal client lo manda a tutti gli
-            // altri giocatori della stanza
-            // anche al giocatore che lo ha mandato perche per la sala d'attesa deve dirgli
-            // i gicotori presenti
-            // thread che rimane in ascolto finche la partita non inizia e poi finche non
-            // finisce
-            // e poi scrive al client i messaggi che arrivano dagli altri giocatori della
-            // stanza
-            // messaggio per la sala di attesa: SALA
-            // DIATTESA-nomegiocatore1;...-numerototalegiocatori
+            // mando a tutti i giocatori della stanza (anche a chi e' appena entrato) la lista aggiornata:
+            // SALA DI ATTESA-nomegiocatore1;nomegiocatore2;...-numerototalegiocatori
+            // se con questo giocatore la stanza e' piena, la partita parte subito
             String nomiGiocatori = "";
             // mutex per evitare che la lista dei giocatori cambi mentre la sto scrivendo
             Server.mutexStanze.lock();
@@ -88,13 +81,11 @@ public class GestioneServerDelClientThread extends Thread {
                     // formato: PARTITA AVVIATA-nome1;nome2;...-pin-vite-secondiAzione
                     iniziaMano();
                 }
-
-                // se il thread legge il messaggio di avvio partita allora mandiamo in broadcast
-                // PARTITA AVVIATA a tutti i giocatori
             } finally {
                 Server.mutexStanze.unlock();
             }
 
+            // da qui leggo i comandi di questo giocatore (AVVIA, TIENI, SCAMBIA...) finche' non si disconnette
             while ((stringaRicevuta = inDalClient.readLine()) != null) {
                 System.out.println(giocatore.getNome() + " (stanza " + stanza.getPin() + "): " + stringaRicevuta);
 
@@ -103,8 +94,8 @@ public class GestioneServerDelClientThread extends Thread {
                     case "AVVIA":
                         Server.mutexStanze.lock();
                         try {
-                            // problema. il client non sa i nomi dei giocatori perche quelli vengono mandati
-                            // dai thread, devo ricalcolarli
+                            // ricalcolo i nomi adesso: la variabile nomiGiocatori di questo thread e' vecchia
+                            // (e' stata fatta quando questo giocatore e' entrato, poi ne sono entrati altri)
                             String nomi = "";
                             for (Giocatore g : stanza.getGiocatoriStanza())
                                 nomi += g.getNome() + ";";
@@ -131,44 +122,7 @@ public class GestioneServerDelClientThread extends Thread {
                         } finally {
                             Server.mutexStanze.unlock();
                         }
-
-                        // punto 5: controlli e broadcast di PARTITA AVVIATA
                         break;
-
-                    // qui piu' avanti i comandi della partita (TIENI, SCAMBIA, ...)
-                    /*
-                     * assgnare le carte a tutti i giocatori della stanza
-                     * come assegnare:
-                     * prendere le carte con indice 0 poi 1 e cosi via dal mazzo. se esce la carta
-                     * creatore (per rendere piu difficile il fatto che si trovi) facciamo estrarre
-                     * prima un boolean e deve essere true (a caso) poi facciamo estrarre un numero
-                     * tra 0 e 10 e deve essere 6 (a caso) e se sono tutte e due giuste allora
-                     * lascia la carta al giocatore. altrimenti la carta la scartiamo e la togliamo
-                     * dal mazzo
-                     * per ogni carta generata controllare se ce gia nell'arraylist delle carte
-                     * mazzo, se ce la rigneriamo facciamo questo per il numero di giocatori in
-                     * vita, un giocatore è morto quando dentro all'array list di stanza risulta
-                     * null. quindi prendiamo l'array e controlliamo quanti sono quelli in
-                     * le carte con le quali si gioca le mettiamo nell'arraylist cartemanoattuale,
-                     * le aggiungiamo anche all'arraylist cartemazzousate
-                     * dall'arraylist mazzo le togliamo invece
-                     * per ogni giocatore della stanza:
-                     * controllare se e' in vita
-                     * inviare in broadcast MANO 1-giocatore1,viteg1;giocatore2,viteg2 e cosi via
-                     * ricevere se scambia o tiene (SCAMBIA-giocatore-carta), (TIENE-giocatore)
-                     * SE SCAMBIA:
-                     * controllare la carta del giocatore al quale viene chiesto lo scambio se ha il
-                     * re lo scambio viene bloccato e le carte rimangono cosi
-                     * se ha il cavallo chiedere lo scambio al giocatore dopo del cavallo
-                     * altrimetni per quualsiasi altra carta:
-                     * modificare la carta al giocatore che ha scambiato
-                     * modificare la carta al giocatore che ha subito lo scambio
-                     * SE NON SCAMBIA:
-                     * passare al giocatore successivo
-                     * 
-                     * se non ci sono piu giocatori la mano è conclusa e quindi tutti scoprono le
-                     * carte e facciamo i controlli per chi perde la vita
-                     */
 
                     // ###### COMANDI DELLA PARTITA ######
                     // ogni thread riceve solo le mosse del SUO giocatore: controllo che sia il suo
@@ -299,6 +253,8 @@ public class GestioneServerDelClientThread extends Thread {
                                 }
                                 broadcastMessage("MOSSA-tempo scaduto: " + giocatore.getNome()
                                         + " tiene la carta e perde una vita");
+                                // la notizia per i client: ognuno toglie la vita nei suoi dati
+                                broadcastMessage("TEMPO SCADUTO-" + giocatore.getIndice());
 
                                 // tiene la carta: come TIENI, il turno passa al prossimo
                                 if (giocatore.getIndice() == stanza.getIndiceMazziere()) {
@@ -349,15 +305,15 @@ public class GestioneServerDelClientThread extends Thread {
                 }
             }
 
-            // se arrivo qui il client si e' disconesso
+            // se arrivo qui readLine ha dato null: il client si e' disconnesso
 
         } catch (Exception e) {
             System.out.println("Errore durante la connessione con il client: " + e.getMessage());
         }
-        // eseguito sempre. per exprection, return, semplicemnte lettura di null
+        // eseguito sempre: dopo un'eccezione, dopo un return o quando readLine da' null
         finally {
             // il client se n'e' andato (readLine ha dato null): lo tolgo dalla stanza
-            giocatoreUscito(); // lo mettimao nel finally chhe viene eseguito sempre per non sbaglia
+            giocatoreUscito(); // lo mettiamo nel finally che viene eseguito sempre, cosi' non sbagliamo
 
             try {
                 miosocket.close();
@@ -586,7 +542,7 @@ public class GestioneServerDelClientThread extends Thread {
             }
         }
 
-        // 5) applico le vite e dico a tutti cosa e' successo
+        // 5) applico le vite e preparo FINE MANO con le vite di tutti (nell'ordine dei giocatori)
         String viteGicatori = "";
         for (Giocatore g : stanza.getGiocatoriStanza()) {
             int togliere = daTogliere[g.getIndice()];
@@ -672,6 +628,9 @@ public class GestioneServerDelClientThread extends Thread {
 
         Server.mutexStanze.lock();
         try {
+            // il suo socket e' chiuso: da adesso il server non gli scrive piu' (invia esce subito)
+            giocatore.setDisconnesso(true);
+
             // la stanza non c'e' piu' (partita finita e stanza gia' tolta): niente da fare
             if (!Server.stanze.contains(stanza)) {
                 return;
@@ -786,10 +745,8 @@ public class GestioneServerDelClientThread extends Thread {
         broadcastMessage("SALA DI ATTESA-" + nomi + "-" + stanza.getNumGiocatoriStanza());
     }
 
-    // manda un messaggio a tutti i giocatori della stanza ma devo escludere, per la
-    // partita, il giocatore che ha mandato il messaggio (perche' lui lo sa gia') e
-    // al giocatore che tocca muovere gli devo mandare un altro messaggio che dica
-    // che deve muovere lui
+    // manda un messaggio a tutti i giocatori della stanza (anche a chi ha fatto la mossa)
+    // i messaggi per un giocatore solo (es. CARTA) si mandano invece con giocatore.invia()
     private void broadcastMessage(String message) {
         Server.mutexStanze.lock();
         try {
@@ -844,7 +801,8 @@ public class GestioneServerDelClientThread extends Thread {
             stanza = nuova;
             giocatore = creatore;
             System.out.println(nome + " ha creato la stanza " + pin);
-            // giocatore.invia("OK-Stanza creata"); // mandato mentre ho ancora mutexStanze
+            // OK non va al client: serve solo a run() per sapere che e' andata bene
+            // (al client arriva subito dopo SALA DI ATTESA)
             return "OK-Stanza creata";
         } finally {
             Server.mutexStanze.unlock(); // eseguito sempre, anche dopo i return
@@ -894,7 +852,8 @@ public class GestioneServerDelClientThread extends Thread {
             // di giocatori allora inizio la partita
             if (stanza.getNumGiocatoriStanza() == stanza.getMaxNumGiocatori())
                 stanza.setIsPLaying(true);
-            // giocatore.invia("OK-Sei entrato nella stanza");
+            // OK non va al client: serve solo a run() per sapere che e' andata bene
+            // (al client arriva subito dopo SALA DI ATTESA)
             return "OK-Sei entrato nella stanza";
         } finally {
             Server.mutexStanze.unlock(); // eseguito sempre, anche dopo i return

@@ -11,6 +11,10 @@ public class Giocatore {
 
     private boolean eliminato = false; // all'inizio nessuno è eliminato
 
+    // true quando il client ha chiuso la connessione: il server non gli scrive piu'
+    // (diverso da eliminato: un eliminato ancora collegato riceve i messaggi e guarda la partita)
+    private boolean disconnesso = false;
+
     // devo mettere il lock per quando invio da questo canaleoutversoclient perche
     // poterebbero farlo piu giocatori contemporaneamete
     public ReentrantLock mutexGiocatori = new ReentrantLock();
@@ -24,6 +28,11 @@ public class Giocatore {
     }
 
     public void invia(String message) {
+        // disconnesso: il socket e' chiuso, scrivere darebbe solo errore
+        if (disconnesso) {
+            return;
+        }
+
         mutexGiocatori.lock();
         try {
             canaleOutVersoClient.writeBytes(message + "\n");
@@ -51,6 +60,10 @@ public class Giocatore {
         return eliminato;
     }
 
+    public boolean isDisconnesso() {
+        return disconnesso;
+    }
+
     public Carta getCartaGiocatore() {
         return cartaGiocatore;
     }
@@ -74,6 +87,10 @@ public class Giocatore {
 
     public void setEliminato(boolean eliminato) {
         this.eliminato = eliminato;
+    }
+
+    public void setDisconnesso(boolean disconnesso) {
+        this.disconnesso = disconnesso;
     }
 
     public void setCartaGiocatore(Carta cartaGiocatore) {

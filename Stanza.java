@@ -8,7 +8,7 @@ public class Stanza {
     private int secondiAzione; // timer per la mossa
     // private int secondiKick; // time-out di espulsione (TOLTO per ora: si usa solo il timer azione)
 
-    private int indiceMazziere; // Lo inizializziamo a 1
+    private int indiceMazziere; // 1 alla prima mano, poi passa al prossimo in vita a ogni mano
     private boolean isPlaying; // true se hanno iniziato a giocare
 
     private int numeroMano = 1; // la partita parte dalla mano 1
@@ -33,7 +33,7 @@ public class Stanza {
         this.indiceMazziere = 1;
         this.isPlaying = false;
         this.giocatoriStanza = new ArrayList<>(); // all'inizio nessun giocatore
-        this.mazzo = new ArrayList<>(); // il mazzo si riempie dopo
+        this.mazzo = new ArrayList<>(); // vuoto: lo riempie costruisciMazzo() qui sotto
 
         // quando costruisco la stanza creo il mazzo
         costruisciMazzo();
@@ -106,8 +106,8 @@ public class Stanza {
             }
         }
 
-        // il numero di carte minimo che servono: n giocaori + n cavalli + 1 (per il
-        // mazzo)
+        // il numero di carte minimo che servono: n giocatori + n cavalli + 1 (per il
+        // mazziere che scambia con il mazzo)
         if (mazzo.size() < giocatoriInVita + contaCavalli() + 1) {
             costruisciMazzo();
         }
@@ -137,28 +137,26 @@ public class Stanza {
     }
 
     // riceve l'indice di un giocatore e restituisce l'indice del prossimo giocatore
-    // in vita
-    // scorre la lista dal giocatore dopo fino all'ultimo, senza ricominciare da
-    // capo
-    // se non trova nessuno restituisce lo stesso indice: vuol dire che si scambia
-    // con il mazzo
+    // in vita, girando in tondo (dopo l'ultimo si ricomincia dal primo) e saltando gli eliminati
+    // se non trova nessun altro in vita restituisce lo stesso indice
     public int prossimoInVita(int indice) {
-        // il giocatore con indice N sta in posizione N-1, quindi quello dopo sta in
-        // posizione N
-        // se indice e' l'ultimo giocatore il for non parte nemmeno
+        // primo giro: dal giocatore dopo fino all'ultimo
+        // (il giocatore con indice N sta in posizione N-1, quindi quello dopo sta in posizione N;
+        // se indice e' l'ultimo giocatore questo for non parte nemmeno)
         for (int i = indice; i < giocatoriStanza.size(); i++) {
             Giocatore g = giocatoriStanza.get(i);
             if (!g.isEliminato()) {
                 return g.getIndice();
             }
         }
+        // secondo giro: si ricomincia dal primo (fino a lui compreso, controllato per ultimo)
         for (int i = 0; i < indice; i++) {
             Giocatore g = giocatoriStanza.get(i);
             if (!g.isEliminato()) {
                 return g.getIndice();
             }
         }
-        return indice; // nessuno in vita dopo di lui: si scambia con il mazzo
+        return indice; // nessun altro in vita
     }
 
     // ###### GET ######
