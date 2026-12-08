@@ -49,9 +49,11 @@ public class TavoloGioco {
 	ArrayList<GiocatoreClient> giocatori;
 
 	// ###### CRONACA ######
-	// tutte le righe arrivate con MOSSA, in ordine (ArrayList perche' cresce a ogni mossa)
+	// tutte le righe arrivate con MOSSA, in ordine (ArrayList perche' cresce a ogni
+	// mossa)
 	ArrayList<String> cronaca = new ArrayList<>();
-	// dove si vede la cronaca nel pannello di destra (si aggiorna in aggiornaCronaca)
+	// dove si vede la cronaca nel pannello di destra (si aggiorna in
+	// aggiornaCronaca)
 	JTextArea areaCronaca;
 	// io: e' lo STESSO oggetto che sta nella lista, non una copia.
 	// se cambio le vite da qui cambiano anche nella lista e viceversa
@@ -74,11 +76,13 @@ public class TavoloGioco {
 	// pagina mostrata: 0 = giocatori 1..8, 1 = giocatori 9..16, ...
 	int paginaCorrente = 0;
 
-	// un pannello per GIOCATORE (posizione i = giocatore i della lista, cioe' indice i+1)
+	// un pannello per GIOCATORE (posizione i = giocatore i della lista, cioe'
+	// indice i+1)
 	// si vedono solo i pannelli della pagina corrente, gli altri sono nascosti
 	JPanel[] pannelliGiocatori;
 	// le label di ogni giocatore (stessa posizione del suo pannello)
-	// le creo in creaGiocatori() e le aggiorna aggiornaPosti() con setText / setIcon
+	// le creo in creaGiocatori() e le aggiorna aggiornaPosti() con setText /
+	// setIcon
 	JLabel[] labelNomePosti;
 	JLabel[] labelVitePosti;
 	JLabel[] labelCartaPosti;
@@ -86,7 +90,8 @@ public class TavoloGioco {
 	JLabel[] labelSecondiPosti;
 	JProgressBar[] barraPosti;
 
-	// carta dei posti un po' piu' piccola di quella in basso: sotto ci vanno numero e barra
+	// carta dei posti un po' piu' piccola di quella in basso: sotto ci vanno numero
+	// e barra
 	int larghezzaCartaPosto = 80;
 	int altezzaCartaPosto = 136;
 
@@ -148,7 +153,8 @@ public class TavoloGioco {
 		labelCronaca.setBounds(15, 10, 350, 30);
 		rightPanel.add(labelCronaca);
 
-		// area di testo solo da leggere, dentro uno scroll per quando le righe sono tante
+		// area di testo solo da leggere, dentro uno scroll per quando le righe sono
+		// tante
 		areaCronaca = new JTextArea();
 		areaCronaca.setEditable(false);
 		areaCronaca.setLineWrap(true); // le righe lunghe vanno a capo
@@ -170,7 +176,8 @@ public class TavoloGioco {
 
 		finestra.add(splitPane);
 
-		// riempio i pannelli dei giocatori (pagina 0) adesso che esistono tutte le label e i bottoni
+		// riempio i pannelli dei giocatori (pagina 0) adesso che esistono tutte le
+		// label e i bottoni
 		aggiornaPosti();
 
 		finestra.setVisible(true);
@@ -210,9 +217,11 @@ public class TavoloGioco {
 		leftPanel.add(labelTurno);
 	}
 
-	// un pannello per ogni giocatore, con dentro le sue label, la sua carta e il suo timer
+	// un pannello per ogni giocatore, con dentro le sue label, la sua carta e il
+	// suo timer
 	// i pannelli stanno su 2 file da 4: il giocatore i va nel posto i % 8
-	// (giocatori 0 e 8 hanno lo stesso posto, ma se ne vede uno alla volta: dipende dalla pagina)
+	// (giocatori 0 e 8 hanno lo stesso posto, ma se ne vede uno alla volta: dipende
+	// dalla pagina)
 	public void creaGiocatori() {
 		int larghezza = 255; // (1080 - 3 spazi da 20) / 4
 		int altezza = 210;
@@ -268,7 +277,8 @@ public class TavoloGioco {
 			pannello.add(labelSecondi);
 			labelSecondiPosti[i] = labelSecondi;
 
-			// durata della barra = secondi per l'azione (arrivati con PARTITA AVVIATA), parte piena
+			// durata della barra = secondi per l'azione (arrivati con PARTITA AVVIATA),
+			// parte piena
 			JProgressBar barra = new JProgressBar(0, secondiAzione);
 			barra.setValue(secondiAzione);
 			barra.setBounds(50, 185, 190, 14);
@@ -284,8 +294,10 @@ public class TavoloGioco {
 		return (giocatori.size() + postiPerPagina - 1) / postiPerPagina;
 	}
 
-	// bottoni < e > per la paginazione (in alto a destra, sopra i posti dei giocatori)
-	// servono per guardare le altre pagine: al turno dopo la pagina torna su chi deve giocare
+	// bottoni < e > per la paginazione (in alto a destra, sopra i posti dei
+	// giocatori)
+	// servono per guardare le altre pagine: al turno dopo la pagina torna su chi
+	// deve giocare
 	public void creaBottoniPagina() {
 		btnPaginaPrecedente = new JButton("<");
 		btnPaginaPrecedente.setFont(new Font("Arial", Font.BOLD, 16));
@@ -359,7 +371,8 @@ public class TavoloGioco {
 		labelSecondiPlayer.setVisible(false);
 		playerPanel.add(labelSecondiPlayer);
 
-		// durata della barra = secondi per l'azione (arrivati con PARTITA AVVIATA), parte piena
+		// durata della barra = secondi per l'azione (arrivati con PARTITA AVVIATA),
+		// parte piena
 		barraPlayer = new JProgressBar(0, secondiAzione);
 		barraPlayer.setValue(secondiAzione);
 		barraPlayer.setBounds(175, 90, 355, 16);
@@ -410,10 +423,12 @@ public class TavoloGioco {
 		});
 		playerPanel.add(btnScambio);
 
-		// bottone del mazziere: nascosto, si vede solo quando arriva PROSSIMO MAZZIERE con il mio indice
+		// bottone del mazziere: nascosto, si vede solo quando arriva PROSSIMO MAZZIERE
+		// con il mio indice
 		btnDaiCarte = new JButton("Dai le carte");
-		btnDaiCarte.setFont(new Font("Arial", Font.BOLD, 16));
-		btnDaiCarte.setBounds(550, 115, 180, 40);
+		// grande quanto tutta la zona in basso (sopra al timer): quando si vede, il resto e' nascosto
+		btnDaiCarte.setFont(new Font("Arial", Font.BOLD, 34));
+		btnDaiCarte.setBounds(15, 10, 1050, 70);
 		btnDaiCarte.setBackground(Color.decode("#7CFC00")); // verde chiaro: si distingue dagli altri
 		btnDaiCarte.setVisible(false);
 		btnDaiCarte.addActionListener(new ActionListener() {
@@ -436,12 +451,14 @@ public class TavoloGioco {
 
 	// MANO-numeroMano-indiceMazziere-vite1;vite2;...
 	// stringNumeroMano = p[1], stringIndiceMazziere = p[2], vite = p[3].split(";")
-	// nuova mano: aggiorna mano e mazziere in alto, vite di tutti, carte tutte coperte
+	// nuova mano: aggiorna mano e mazziere in alto, vite di tutti, carte tutte
+	// coperte
 	public void nuovaMano(String stringNumeroMano, String stringIndiceMazziere, String[] vite) {
 		// nuova mano: nessun timer finche' non arriva TURNO
 		fermaTimer();
 
-		// nuova mano: la cronaca riparte da zero (si vede solo quello che succede in questa mano)
+		// nuova mano: la cronaca riparte da zero (si vede solo quello che succede in
+		// questa mano)
 		cronaca.clear();
 		aggiornaCronaca();
 
@@ -471,12 +488,13 @@ public class TavoloGioco {
 		btnScambio.setEnabled(false);
 
 		// le carte sono state date: il bottone del mazziere non serve piu'
-		btnDaiCarte.setVisible(false);
+		rendiTastiVisibili();
 	}
 
 	// PROSSIMO MAZZIERE-indice (a tutti, a fine mano se la partita continua)
 	// stringIndice = p[1]
-	// se il nuovo mazziere sono io mostro il bottone "Dai le carte", gli altri aspettano
+	// se il nuovo mazziere sono io mostro il bottone "Dai le carte", gli altri
+	// aspettano
 	public void prossimoMazziere(String stringIndice) {
 		// si aspetta il mazziere: nessun timer
 		fermaTimer();
@@ -496,7 +514,7 @@ public class TavoloGioco {
 
 		if (sonoIo) {
 			labelTurno.setText("Sei il mazziere: dai le carte");
-			btnDaiCarte.setVisible(true);
+			rendiTastiInvisibili();
 		} else {
 			labelTurno.setText(nome + " sta per dare le carte");
 			btnDaiCarte.setVisible(false);
@@ -511,22 +529,26 @@ public class TavoloGioco {
 	// PER IL GIOCATORE CHE STA GIOCANDO !!!!
 	// CARTA-numero-seme (arriva solo a me)
 	// stringNumero = p[1], seme = p[2] (le speciali hanno numero 0)
-	// la mia nuova carta: la metto al mio posto nella lista (trovato con il mio indice)
+	// la mia nuova carta: la metto al mio posto nella lista (trovato con il mio
+	// indice)
 	public void nuovaCarta(String stringNumero, String seme) {
 		// e' una mostraCarta con il mio indice
-		// (il mio oggetto e' lo stesso di giocatoreClient, quindi cambia anche la mia parte in basso)
+		// (il mio oggetto e' lo stesso di giocatoreClient, quindi cambia anche la mia
+		// parte in basso)
 		mostraCarta(String.valueOf(giocatoreClient.getIndice()), stringNumero, seme);
 	}
 
 	// SCOPERTA-indice-numero-seme (a tutti)
 	// stringIndice = p[1], stringNumero = p[2], seme = p[3]
-	// a chi ha il cavallo o il re hanno chiesto lo scambio: la sua carta si gira per tutti
+	// a chi ha il cavallo o il re hanno chiesto lo scambio: la sua carta si gira
+	// per tutti
 	public void cartaScoperta(String stringIndice, String stringNumero, String seme) {
 		mostraCarta(stringIndice, stringNumero, seme);
 	}
 
 	// MANO FINITA-numero,seme;numero,seme;... (a tutti)
-	// carte = p[1].split(";") -> una carta per ogni giocatore, nell'ordine della lista (x = eliminato)
+	// carte = p[1].split(";") -> una carta per ogni giocatore, nell'ordine della
+	// lista (x = eliminato)
 	// fine mano: tutte le carte si scoprono
 	public void manoFinita(String[] carte) {
 		// la mano e' finita: il timer si ferma
@@ -553,7 +575,8 @@ public class TavoloGioco {
 	}
 
 	// FINE MANO-vite1;vite2;... (a tutti)
-	// vite = p[1].split(";") -> le vite di ogni giocatore dopo il controllo di fine mano (0 = eliminato)
+	// vite = p[1].split(";") -> le vite di ogni giocatore dopo il controllo di fine
+	// mano (0 = eliminato)
 	// le carte NON si toccano: restano scoperte come le ha messe MANO FINITA
 	public void fineMano(String[] vite) {
 		for (int i = 0; i < giocatori.size(); i++) {
@@ -577,7 +600,8 @@ public class TavoloGioco {
 
 	// TEMPO SCADUTO-indice (a tutti)
 	// stringIndice = p[1]: il giocatore che non ha mosso in tempo ha perso una vita
-	// la tolgo io nei dati del client (ogni client lo fa da solo quando riceve la notizia)
+	// la tolgo io nei dati del client (ogni client lo fa da solo quando riceve la
+	// notizia)
 	public void tempoScaduto(String stringIndice) {
 		int indice = Integer.parseInt(stringIndice);
 		GiocatoreClient g = giocatori.get(indice - 1); // indice da 1, lista da 0
@@ -588,7 +612,8 @@ public class TavoloGioco {
 	}
 
 	// mette la carta al giocatore con quell'indice e la mostra sul tavolo
-	// la usano CARTA (il mio indice), SCOPERTA (l'indice del messaggio) e poi MANO FINITA
+	// la usano CARTA (il mio indice), SCOPERTA (l'indice del messaggio) e poi MANO
+	// FINITA
 	public void mostraCarta(String stringIndice, String stringNumero, String seme) {
 		int indice = Integer.parseInt(stringIndice);
 		Carta carta = new Carta(Integer.parseInt(stringNumero), seme);
@@ -601,8 +626,10 @@ public class TavoloGioco {
 	}
 
 	// TURNO-indice (a tutti)
-	// stringIndice = p[1] (i secondi sono l'attributo secondiAzione, arrivato con PARTITA AVVIATA)
-	// scrive in alto a chi tocca e quanti secondi ha; se tocca a me attiva i bottoni
+	// stringIndice = p[1] (i secondi sono l'attributo secondiAzione, arrivato con
+	// PARTITA AVVIATA)
+	// scrive in alto a chi tocca e quanti secondi ha; se tocca a me attiva i
+	// bottoni
 	public void nuovoTurno(String stringIndice) {
 		int indiceTurno = Integer.parseInt(stringIndice);
 
@@ -641,7 +668,8 @@ public class TavoloGioco {
 
 	// ###### TIMER DEL TURNO ######
 
-	// fa partire il timer per il giocatore con questo indice: secondi pieni e poi -1 ogni secondo
+	// fa partire il timer per il giocatore con questo indice: secondi pieni e poi
+	// -1 ogni secondo
 	public void avviaTimer(int indice) {
 		// se c'era il timer del turno prima lo fermo: ne deve scorrere uno solo
 		fermaTimer();
@@ -652,7 +680,8 @@ public class TavoloGioco {
 		timerMazziere = false; // di base e' il timer di una mossa (prossimoMazziere lo mette a true)
 		aggiornaTimer(); // barra piena subito, senza aspettare il primo secondo
 
-		// ogni 1000 millisecondi Swing chiama actionPerformed (sul thread della grafica)
+		// ogni 1000 millisecondi Swing chiama actionPerformed (sul thread della
+		// grafica)
 		timerTurno = new Timer(1000, new ActionListener() {
 			@Override
 			public void actionPerformed(ActionEvent e) {
@@ -665,7 +694,8 @@ public class TavoloGioco {
 					timerTurno.stop();
 
 					// tempo scaduto: spengo i bottoni (anche se non era il mio turno,
-					// tanto in quel caso erano gia' spenti). si riaccendono con il prossimo TURNO mio
+					// tanto in quel caso erano gia' spenti). si riaccendono con il prossimo TURNO
+					// mio
 					btnTieni.setEnabled(false);
 					btnScambio.setEnabled(false);
 
@@ -701,7 +731,8 @@ public class TavoloGioco {
 		aggiornaTimer(); // nasconde le barre
 	}
 
-	// mostra numero e barra del giocatore di turno (nel suo posto e, se sono io, anche in basso)
+	// mostra numero e barra del giocatore di turno (nel suo posto e, se sono io,
+	// anche in basso)
 	// si chiama a ogni secondo e quando cambia pagina (da aggiornaPosti)
 	public void aggiornaTimer() {
 		// prima nascondo tutto: poi accendo solo quello del giocatore di turno
@@ -720,7 +751,8 @@ public class TavoloGioco {
 		// colore in base ai secondi: verde, giallo sotto 10, rosso sotto 5
 		Color colore = coloreTimer(secondiRimasti);
 
-		// accendo il timer nel pannello del giocatore di turno (indice da 1, array da 0)
+		// accendo il timer nel pannello del giocatore di turno (indice da 1, array da
+		// 0)
 		// se il suo pannello e' in un'altra pagina e' nascosto, e il timer con lui
 		int i = indiceTurnoTimer - 1;
 		labelSecondiPosti[i].setText("" + secondiRimasti);
@@ -742,8 +774,10 @@ public class TavoloGioco {
 	// ###### AGGIORNAMENTO GRAFICA ######
 
 	// legge l'ArrayList dei giocatori e aggiorna vite e carte sul tavolo
-	// si chiama dopo aver cambiato i dati (nuova mano, carta scoperta, fine mano, vite)
-	// non crea niente: cambia solo testo e immagine delle label salvate in creaGiocatori()
+	// si chiama dopo aver cambiato i dati (nuova mano, carta scoperta, fine mano,
+	// vite)
+	// non crea niente: cambia solo testo e immagine delle label salvate in
+	// creaGiocatori()
 	public void aggiornaPosti() {
 		// ciclo su TUTTI i giocatori: il giocatore i ha il suo pannello i
 		for (int i = 0; i < giocatori.size(); i++) {
@@ -760,7 +794,8 @@ public class TavoloGioco {
 			// (cosi' a fine mano la carta di chi e' appena stato eliminato resta scoperta)
 			if (g.getCarta() != null) {
 				// carta scoperta
-				labelCartaPosti[i].setIcon(caricaImmagine(g.getCarta().getPercorsoImmagineCarta(), larghezzaCartaPosto, altezzaCartaPosto));
+				labelCartaPosti[i].setIcon(caricaImmagine(g.getCarta().getPercorsoImmagineCarta(), larghezzaCartaPosto,
+						altezzaCartaPosto));
 			} else if (g.isEliminato()) {
 				// eliminato senza carta (dalla mano dopo): posto vuoto, niente dorso
 				labelCartaPosti[i].setIcon(null);
@@ -775,8 +810,10 @@ public class TavoloGioco {
 		for (int i = 0; i < giocatori.size(); i++) {
 			pannelliGiocatori[i].setVisible(false);
 		}
-		// ...poi mostro quelli della pagina corrente: da inizio fino a 8 giocatori dopo,
-		// fermandomi prima se i giocatori finiscono (es. 11 giocatori, pagina 1 -> da 8 a 10)
+		// ...poi mostro quelli della pagina corrente: da inizio fino a 8 giocatori
+		// dopo,
+		// fermandomi prima se i giocatori finiscono (es. 11 giocatori, pagina 1 -> da 8
+		// a 10)
 		int inizio = paginaCorrente * postiPerPagina; // pagina 0 -> 0, pagina 1 -> 8, pagina 2 -> 16
 		for (int i = inizio; i < inizio + postiPerPagina && i < giocatori.size(); i++) {
 			pannelliGiocatori[i].setVisible(true);
@@ -787,12 +824,14 @@ public class TavoloGioco {
 		btnPaginaPrecedente.setEnabled(paginaCorrente > 0);
 		btnPaginaSuccessiva.setEnabled(paginaCorrente < numeroPagine() - 1);
 
-		// cambiando pagina il giocatore di turno puo' essere in un altro posto (o in un'altra pagina)
+		// cambiando pagina il giocatore di turno puo' essere in un altro posto (o in
+		// un'altra pagina)
 		aggiornaTimer();
 
 		// la mia parte in basso: vite e carta
 		labelVitePlayer.setText("Vite: " + scriviVite(giocatoreClient.getVite()));
-		// stessa regola dei posti: se ho una carta si vede anche se sono appena stato eliminato
+		// stessa regola dei posti: se ho una carta si vede anche se sono appena stato
+		// eliminato
 		if (giocatoreClient.getCarta() != null) {
 			labelCartaPlayer.setIcon(caricaImmagine(giocatoreClient.getCarta().getPercorsoImmagineCarta(), 90, 152));
 		} else if (giocatoreClient.isEliminato()) {
@@ -802,7 +841,8 @@ public class TavoloGioco {
 		}
 	}
 
-	// legge l'ArrayList della cronaca e la scrive nell'area di testo, una riga per mossa
+	// legge l'ArrayList della cronaca e la scrive nell'area di testo, una riga per
+	// mossa
 	public void aggiornaCronaca() {
 		String testo = "";
 		for (String riga : cronaca) {
@@ -839,6 +879,24 @@ public class TavoloGioco {
 			}
 		}
 		return s;
+	}
+
+	private void rendiTastiVisibili() {
+		labelCartaPlayer.setVisible(true);
+		labelNomePlayer.setVisible(true);
+		labelVitePlayer.setVisible(true);
+		btnTieni.setVisible(true);
+		btnScambio.setVisible(true);
+		btnDaiCarte.setVisible(false);
+	}
+
+	private void rendiTastiInvisibili(){
+		labelCartaPlayer.setVisible(false);
+		labelNomePlayer.setVisible(false);
+		labelVitePlayer.setVisible(false);
+		btnTieni.setVisible(false);
+		btnScambio.setVisible(false);
+		btnDaiCarte.setVisible(true);
 	}
 
 	// carica un'immagine (es. image/Coppe03.png) e la ridimensiona

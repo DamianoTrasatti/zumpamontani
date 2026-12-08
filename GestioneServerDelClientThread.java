@@ -68,7 +68,9 @@ public class GestioneServerDelClientThread extends Thread {
             // SALA DI ATTESA-nomegiocatore1;nomegiocatore2;...-numerototalegiocatori
             // se con questo giocatore la stanza e' piena, la partita parte subito
             String nomiGiocatori = "";
-            // mutex per evitare che la lista dei giocatori cambi mentre la sto scrivendo
+            // LOCK: mentre costruisco la lista dei nomi e la mando, nessun altro thread deve
+            // far entrare o uscire giocatori (altrimenti i nomi sarebbero sbagliati);
+            // se la stanza e' piena qui parte anche la partita, che cambia i dati della stanza
             Server.mutexStanze.lock();
             try {
                 for (Giocatore g : stanza.getGiocatoriStanza())
@@ -92,6 +94,8 @@ public class GestioneServerDelClientThread extends Thread {
                 String[] parti = stringaRicevuta.split("-");
                 switch (parti[0]) {
                     case "AVVIA":
+                        // LOCK: i controlli (quanti giocatori, partita gia' iniziata, creatore) e
+                        // l'avvio vanno fatti insieme, senza che nessuno entri o esca a meta'
                         Server.mutexStanze.lock();
                         try {
                             // ricalcolo i nomi adesso: la variabile nomiGiocatori di questo thread e' vecchia
@@ -130,6 +134,8 @@ public class GestioneServerDelClientThread extends Thread {
 
                     // SE NON SCAMBIA: passare al giocatore successivo
                     case "TIENI":
+                        // LOCK: controllo del turno e passaggio del turno insieme:
+                        // due mosse (di thread diversi) non devono essere applicate nello stesso momento
                         Server.mutexStanze.lock();
                         try {
                             boolean isClientTurn = giocatore.getIndice() == stanza.getindiceTurnoGiocatore();
@@ -150,6 +156,8 @@ public class GestioneServerDelClientThread extends Thread {
                         break;
 
                     case "SCAMBIA":
+                        // LOCK: cambio le carte di due giocatori e pesco dal mazzo:
+                        // nessun altro thread deve leggere o cambiare carte, mazzo e turno nel frattempo
                         Server.mutexStanze.lock();
                         try {
                             boolean isClientTurn = giocatore.getIndice() == stanza.getindiceTurnoGiocatore();
@@ -243,6 +251,8 @@ public class GestioneServerDelClientThread extends Thread {
                     // il tempo del client e' finito senza che abbia premuto niente:
                     // perde una vita, tiene la carta e il turno passa al prossimo
                     case "TIENI E SCALA":
+                        // LOCK: controllo del turno, vita tolta e passaggio del turno insieme,
+                        // come per TIENI
                         Server.mutexStanze.lock();
                         try {
                             boolean isClientTurn = giocatore.getIndice() == stanza.getindiceTurnoGiocatore();
@@ -273,6 +283,8 @@ public class GestioneServerDelClientThread extends Thread {
                     // il nuovo mazziere ha premuto "Dai le carte": parte la mano successiva
                     // si accetta solo se la mano e' ferma (turno 0) e chi lo manda e' il mazziere
                     case "DAI LE CARTE":
+                        // LOCK: controllo (mano ferma e mazziere) e distribuzione insieme:
+                        // se arrivassero due richieste (es. click e timer) ne passa una sola
                         Server.mutexStanze.lock();
                         try {
                             // controllo inutile perche il tasto e' disattivato dal client ma per sicurezza controlliamo
@@ -626,6 +638,8 @@ public class GestioneServerDelClientThread extends Thread {
             return;
         }
 
+        // LOCK: tolgo il giocatore dalla lista (sala d'attesa) o lo segno come disconnesso
+        // (partita): mentre la lista e la stanza cambiano nessun altro thread le deve leggere
         Server.mutexStanze.lock();
         try {
             // il suo socket e' chiuso: da adesso il server non gli scrive piu' (invia esce subito)
@@ -748,6 +762,9 @@ public class GestioneServerDelClientThread extends Thread {
     // manda un messaggio a tutti i giocatori della stanza (anche a chi ha fatto la mossa)
     // i messaggi per un giocatore solo (es. CARTA) si mandano invece con giocatore.invia()
     private void broadcastMessage(String message) {
+        // LOCK: scorro la lista dei giocatori; se un altro thread aggiungesse o togliesse
+        // un giocatore durante il for, Java darebbe ConcurrentModificationException
+        // (ReentrantLock: se chi chiama ha gia' il lock, qui lo riprende senza bloccarsi)
         Server.mutexStanze.lock();
         try {
             for (Giocatore g : stanza.getGiocatoriStanza())
@@ -786,6 +803,8 @@ public class GestioneServerDelClientThread extends Thread {
             return "ERRORE-Pin giocatori vite e secondi devono essere numeri";
         }
 
+        // LOCK: controllo che il pin sia libero e aggiungo la stanza insieme:
+        // senza lock due giocatori potrebbero creare due stanze con lo stesso pin
         Server.mutexStanze.lock();
         try {
             if (cercaStanza(pin) != null) {
@@ -822,6 +841,8 @@ public class GestioneServerDelClientThread extends Thread {
             return "ERRORE-Il pin deve essere un numero";
         }
 
+        // LOCK: controlli (stanza esiste, non piena, non iniziata, nome libero) e aggiunta
+        // insieme: senza lock due giocatori potrebbero prendere insieme l'ultimo posto
         Server.mutexStanze.lock();
         try {
             Stanza s = cercaStanza(pin);

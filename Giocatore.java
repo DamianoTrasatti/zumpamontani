@@ -33,6 +33,10 @@ public class Giocatore {
             return;
         }
 
+        // LOCK (di questo giocatore): a questo client possono scrivere piu' thread insieme
+        // (es. il thread di Mario manda CARTA e quello di Anna un broadcast): senza lock le
+        // due righe si potrebbero mescolare sul socket. un lock per giocatore: scrivere a
+        // Luigi non blocca chi scrive ad Anna
         mutexGiocatori.lock();
         try {
             canaleOutVersoClient.writeBytes(message + "\n");
